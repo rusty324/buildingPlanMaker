@@ -45,7 +45,7 @@ function parseLen(s) {
   if (q >= 0) {
     const ft = s.slice(0, q).trim();
     if (!/^\d+(?:\.\d+)?$/.test(ft)) return null;
-    const i = inchPart(s.slice(q + 1));
+    const i = inchPart(s.slice(q + 1).replace(/^\s*-\s*/, ''));   // accept 12'-6" (the format fmtFtIn writes)
     return isNaN(i) ? null : parseFloat(ft) * 12 + i;
   }
   let m = s.match(/^(\d+(?:\.\d+)?)\s*(?:ft|feet|foot)$/);
@@ -870,7 +870,7 @@ function drawNotesSheet(c, P, area, dpi) {
   y = sch.doors.length ? table(x, y, ['TAG', 'WIDTH', 'TYPE', 'STATUS'], sch.doors.map(d => [d.tag || '-', fmtFtIn(d.w), d.kind || 'swing', d.status.toUpperCase()]), [ratio * 1.2, ratio * 1.6, ratio * 2.2, ratio * 2]) : (drawText(c, 'No doors drawn.', x, y + 0.08, 0.1, { align: 'left', color: '#555' }), y + 0.2);
   y += 0.25;
   y = head('WINDOW SCHEDULE', x, y);
-  y = sch.wins.length ? table(x, y, ['TAG', 'WIDTH', 'HEIGHT', 'SILL', 'EGRESS'], sch.wins.map(w => [w.tag || '-', fmtFtIn(w.w), fmtFtIn(w.ht || 0), fmtFtIn(w.sill == null ? 44 : w.sill), w.egress ? (egressCheck(w).ok === true ? 'YES (' + egressCheck(w).area.toFixed(1) + ' SF NCO)' : egressCheck(w).ok === false ? 'CHECK' : 'YES') : 'NO']), [ratio * 0.9, ratio * 1.3, ratio * 1.3, ratio * 1.3, ratio * 2.2]) : (drawText(c, 'No windows drawn.', x, y + 0.08, 0.1, { align: 'left', color: '#555' }), y + 0.2);
+  y = sch.wins.length ? table(x, y, ['TAG', 'WIDTH', 'HEIGHT', 'SILL', 'EGRESS'], sch.wins.map(w => [w.tag || '-', fmtFtIn(w.w), fmtFtIn(w.ht || 0), fmtFtIn(w.sill == null ? 44 : w.sill), w.egress ? (egressCheck(w).ok === true ? 'YES (' + egressCheck(w).area.toFixed(1) + ' SF NCO)' : egressCheck(w).ok === false ? 'CHECK' : 'NCO NOT ENTERED') : 'NO']), [ratio * 0.9, ratio * 1.3, ratio * 1.3, ratio * 1.3, ratio * 2.2]) : (drawText(c, 'No windows drawn.', x, y + 0.08, 0.1, { align: 'left', color: '#555' }), y + 0.2);
   y += 0.25;
   drawText(c, 'NCO = net clear opening. Egress sizes are as entered by the drawer; verify against the adopted code.', x, y + 0.05, 0.085, { align: 'left', color: '#444' });
 }
@@ -883,17 +883,20 @@ function foundationLoop(P) {
   const ws = P.items.filter(i => i.type === 'wall' && i.status === 'existing' && i.t >= 8 && !i.furr);
   if (ws.length < 3) return null;
   const eq = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 0.5;
-  const used = new Set([0]), pts = [ws[0].a.slice(), ws[0].b.slice()], walls = [ws[0]];
-  for (let guard = 0; guard < 200; guard++) {
-    const end = pts[pts.length - 1];
-    if (pts.length > 2 && eq(end, pts[0])) { pts.pop(); return { pts, walls }; }
-    let nx = null;
-    for (let k = 0; k < ws.length && !nx; k++) {
-      if (used.has(k)) continue;
-      if (eq(ws[k].a, end)) nx = [k, ws[k].b]; else if (eq(ws[k].b, end)) nx = [k, ws[k].a];
+  // Try every thick wall as the start, so a stray thick wall that is not part of the loop does not break it.
+  for (let s0 = 0; s0 < ws.length; s0++) {
+    const used = new Set([s0]), pts = [ws[s0].a.slice(), ws[s0].b.slice()], walls = [ws[s0]];
+    for (let guard = 0; guard < 200; guard++) {
+      const end = pts[pts.length - 1];
+      if (pts.length > 2 && eq(end, pts[0])) { pts.pop(); return { pts, walls }; }
+      let nx = null;
+      for (let k = 0; k < ws.length && !nx; k++) {
+        if (used.has(k)) continue;
+        if (eq(ws[k].a, end)) nx = [k, ws[k].b]; else if (eq(ws[k].b, end)) nx = [k, ws[k].a];
+      }
+      if (!nx) break;
+      used.add(nx[0]); pts.push(nx[1].slice()); walls.push(ws[nx[0]]);
     }
-    if (!nx) return null;
-    used.add(nx[0]); pts.push(nx[1].slice()); walls.push(ws[nx[0]]);
   }
   return null;
 }
