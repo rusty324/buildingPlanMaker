@@ -9,6 +9,11 @@
 <body>
 <header id="top">
   <div class="brand">Basement&nbsp;Planner</div>
+  <div class="grp seg" id="viewSeg" title="Measure the existing basement, draw the plan, then price the materials">
+    <button data-view="measure">1 Measure</button>
+    <button data-view="draw" class="on">2 Draw</button>
+    <button data-view="materials">3 Materials</button>
+  </div>
   <div class="menuwrap">
     <button id="btnFile" class="btn">File &#9662;</button>
     <div id="fileMenu" class="menu" hidden>
@@ -30,11 +35,11 @@
       <button data-act="bgimg">Replace floor plan image&hellip;</button>
     </div>
   </div>
-  <div class="grp">
+  <div class="grp drawonly">
     <button id="btnUndo" class="btn" title="Undo (Ctrl+Z)">&#8630; Undo</button>
     <button id="btnRedo" class="btn" title="Redo (Ctrl+Y)">Redo &#8631;</button>
   </div>
-  <div class="grp seg" id="statusSeg" title="Everything you draw next gets this status (keys 1 / 2 / 3)">
+  <div class="grp seg drawonly" id="statusSeg" title="Everything you draw next gets this status (keys 1 / 2 / 3)">
     <span class="lbl">Draw as</span>
     <button data-st="existing"><i class="dot ex"></i>Existing <kbd>1</kbd></button>
     <button data-st="new" class="on"><i class="dot nw"></i>New <kbd>2</kbd></button>
@@ -42,12 +47,20 @@
   </div>
   <div class="spacer"></div>
   <span id="saveState" class="savestate"></span>
-  <button id="btnPrint" class="btn primary">Print / PDF&hellip;</button>
+  <button id="btnPrint" class="btn primary drawonly">Print / PDF&hellip;</button>
   <button id="btnHelp" class="btn">Help</button>
 </header>
-<div id="optbar"></div>
+<div id="optbar" class="drawonly"></div>
 <div id="banner" hidden></div>
-<main>
+<section id="measureView" class="view" hidden>
+  <div class="viewbar">
+    <span>Field measurements are saved in this project. When the walls and features are measured, push them into the drawing:</span>
+    <button id="btnApplyField" class="btn primary">Update drawing from measurements&hellip;</button>
+  </div>
+  <iframe id="fieldFrame" title="Field measurements"></iframe>
+</section>
+<section id="materialsView" class="view" hidden></section>
+<main class="drawonly">
   <aside id="left">
     <div id="tools" class="toolgrid"></div>
     <div class="libhead">
@@ -77,7 +90,7 @@
     <div id="tabBody"></div>
   </aside>
 </main>
-<footer id="status">
+<footer id="status" class="drawonly">
   <span id="hint"></span>
   <span class="spacer"></span>
   <span id="coord"></span>
@@ -93,6 +106,8 @@
 <div id="printRoot"></div>
 <input id="fileIn" type="file" hidden>
 <script src="core.js"></script>
+<script src="fieldlayout.js"></script>
+<script src="materials.js"></script>
 <script src="ui.js"></script>
 </body>
 </html>

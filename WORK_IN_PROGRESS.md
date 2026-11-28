@@ -28,8 +28,8 @@ Branch: `claude/eloquent-albattani-x8ynzp` (PR rusty324/buildingPlanMaker#4 also
 
 ## Status
 (updated as work proceeds)
-- [ ] field.html bridge
-- [ ] view switch in planner
-- [ ] fieldlayout.js
+- [x] field.html bridge (app/field.html, HOST bridge, calcOut)
+- [x] view switch in planner (setView, fieldBridge, applyFieldDialog in ui.js)
+- [x] fieldlayout.js (tested in node: reproduces traced foundation with no measurements)
 - [ ] materials.js
 - [ ] tests (node + playwright), README, PR
