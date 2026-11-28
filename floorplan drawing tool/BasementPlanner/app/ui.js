@@ -287,8 +287,8 @@ function draw() {
   $('#zoomLbl').textContent = Math.round(z / 2 * 100) + '%';
 }
 function label(c, txt, x, y, px, col) { PB.drawText(c, txt, x, y, (px || 12) / S.z, { color: col || '#0a3d91', halo: '#fff', bold: true }); }
-function strokeShape(c, it, col, w, fillCol) {
-  const sh = PB.itemShape(it); c.save(); c.strokeStyle = col; c.lineWidth = w / S.z; c.lineJoin = 'round';
+function strokeShape(c, it, col, w, fillCol, wallPolys) {
+  const sh = it.type === 'wall' && wallPolys && wallPolys.get(it) ? { poly: wallPolys.get(it) } : PB.itemShape(it); c.save(); c.strokeStyle = col; c.lineWidth = w / S.z; c.lineJoin = 'round';
   if (sh.poly && sh.poly.length) { c.beginPath(); sh.poly.forEach((p, i) => i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1])); c.closePath(); if (fillCol) { c.fillStyle = fillCol; c.fill(); } c.stroke(); }
   else if (sh.line) { c.beginPath(); sh.line.forEach((p, i) => i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1])); c.stroke(); if (sh.extra) { c.setLineDash([4 / S.z, 3 / S.z]); sh.extra.forEach(e => { c.beginPath(); c.moveTo(e[0][0], e[0][1]); c.lineTo(e[1][0], e[1][1]); c.stroke(); }); } }
   c.restore();
@@ -313,10 +313,11 @@ function handleAt(sp) {
 }
 function drawOverlays(c) {
   const z = S.z, px = 1 / z;
+  const wp = PB.wallJoins(S.P.items.filter(i => i.type === 'wall' && isVis(i))).polys;   // same joined outline as drawn
   // hover
-  if (S.tool === 'select' && S.hover && !S.sel.has(S.hover.id) && !S.drag) strokeShape(c, S.hover, '#7aa7f7', 1.5);
+  if (S.tool === 'select' && S.hover && !S.sel.has(S.hover.id) && !S.drag) strokeShape(c, S.hover, '#7aa7f7', 1.5, null, wp);
   // selection
-  selItems().forEach(it => strokeShape(c, it, '#ff8f00', 2, it.type === 'wall' ? 'rgba(255,143,0,0.18)' : null));
+  selItems().forEach(it => strokeShape(c, it, '#ff8f00', 2, it.type === 'wall' ? 'rgba(255,143,0,0.18)' : null, wp));
   if (S.sel.size === 1 && S.tool === 'select') {
     const it = selItems()[0];
     if (it) handlesOf(it).forEach(hd => { c.fillStyle = hd.mid ? '#fff' : '#fff'; c.strokeStyle = '#ff8f00'; c.lineWidth = 1.6 * px; const r = 4.5 * px; if (hd.mid) { c.beginPath(); c.arc(hd.p[0], hd.p[1], r, 0, PB.TAU); c.fill(); c.stroke(); } else { c.fillRect(hd.p[0] - r, hd.p[1] - r, 2 * r, 2 * r); c.strokeRect(hd.p[0] - r, hd.p[1] - r, 2 * r, 2 * r); } });
