@@ -17,7 +17,7 @@ Requires Windows PowerShell 5.1+ and a modern browser. No installs, no internet.
 1. **File > New blank project**, then load your floor-plan JPEG as the background (or use the starter project).
 2. **Calibrate the scale** with the calibration tool: measure one real dimension in the basement and enter it. Until you do, a warning banner shows and every dimension is only an estimate.
 3. **Trace existing conditions** (walls, windows, stairs, furnace, water heater, panel, radon fan, column), then draw **new** work: walls, doors, rooms, fixtures, electrical symbols, furniture.
-4. Set the **furring depth** on the Project tab (default 7.5" with the existing blanket kept) and click *Add / update furring walls* to offset new walls from the concrete.
+4. Set the **furring depth** on the Project tab (it starts at 0; about 7.5" if you keep the existing blanket and set 2x4 studs against it) and click *Add / update furring walls* to offset new walls from the concrete.
 5. Open the **Checks** tab to see automatic code reminders.
 6. **Print / export** the sheets (tabloid 17x11): A2.0 proposed plan, A3.0 furniture layout, E1.0 electrical, M1.0 mechanical, G1.0 general notes.
 

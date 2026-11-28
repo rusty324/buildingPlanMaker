@@ -28,7 +28,7 @@ function h(tag, attrs) {
 
 /* ================= state ================= */
 const S = {
-  P: null, img: null, file: 'basement',
+  P: null, img: null, file: null,
   z: 2, vx: 40, vy: 40,
   tool: 'select', symKind: null, placeRot: 0,
   status: 'new',
@@ -37,7 +37,7 @@ const S = {
   snap: { grid: true, size: 6, obj: true, ortho: true },
   mouse: { sx: 0, sy: 0, w: [0, 0], snap: null },
   draft: null, drag: null, spaceDown: false, clip: null, pasteN: 0,
-  o: { wallT: 4.5, just: 'C', doorW: 32, doorKind: 'swing', doorFlipSide: false, doorFlipHinge: false, winW: 36, winH: 48, sill: 44, egress: false, ltype: 'beam', textH: 0.13, roomCeil: 96, boxLabel: '', stairW: 36, tread: 10 },
+  o: { wallT: 4.5, just: 'C', doorW: 32, doorKind: 'swing', doorFlipSide: false, doorFlipHinge: false, winW: 36, winH: 48, sill: 44, egress: false, ltype: 'beam', textH: 0.13, boxLabel: '', stairW: 36, tread: 10 },
   hist: [], hi: -1, dirty: false, saveTimer: 0, tab: 'props', bgOpacity: 0.45
 };
 const cv = $('#cv'), ctx = cv.getContext('2d');
@@ -65,17 +65,21 @@ let toastT = 0;
 function toast(msg, ms) {
   const t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, ms || 2600);
 }
-function closeModal() { const m = $('#modal'); m.hidden = true; m.innerHTML = ''; }
+let modalDismiss = null;   // called when a modal is closed without its OK button (Cancel, Esc, backdrop)
+function closeModal(dismissed) {
+  const m = $('#modal'); m.hidden = true; m.innerHTML = '';
+  const f = modalDismiss; modalDismiss = null; if (dismissed && f) f();
+}
 function modal(title, body, buttons, opts) {
-  const m = $('#modal'); m.innerHTML = ''; m.hidden = false;
-  const foot = h('footer', null, (buttons || [{ label: 'Close' }]).map(b => h('button', { class: 'btn' + (b.primary ? ' primary' : ''), onclick: () => { if (!b.fn || b.fn() !== false) closeModal(); } }, b.label)));
+  const m = $('#modal'); m.innerHTML = ''; m.hidden = false; modalDismiss = (opts && opts.onDismiss) || null;
+  const foot = h('footer', null, (buttons || [{ label: 'Close' }]).map(b => h('button', { class: 'btn' + (b.primary ? ' primary' : ''), onclick: () => { if (!b.fn) closeModal(true); else if (b.fn() !== false) closeModal(); } }, b.label)));
   const dlg = h('div', { class: 'dlg', style: opts && opts.wide ? 'width:min(900px,94vw)' : '' }, h('header', null, title), h('div', { class: 'body' }, body), foot);
   m.append(dlg);
-  m.onmousedown = e => { if (e.target === m) closeModal(); };
+  m.onmousedown = e => { if (e.target === m) closeModal(true); };
   return dlg;
 }
 /* small form dialog: fields -> callback(values) */
-function ask(title, fields, cb, okLabel, intro) {
+function ask(title, fields, cb, okLabel, intro, onDismiss) {
   const inputs = {};
   const body = h('div', null, intro ? h('p', { class: 'note' }, intro) : null, fields.map(f => {
     let inp;
@@ -92,19 +96,27 @@ function ask(title, fields, cb, okLabel, intro) {
     const v = {}; for (const k in inputs) v[k] = inputs[k].type === 'checkbox' ? inputs[k].checked : inputs[k].value;
     return cb(v);
   };
-  modal(title, body, [{ label: 'Cancel' }, { label: okLabel || 'OK', primary: true, fn: submit }]);
+  modal(title, body, [{ label: 'Cancel' }, { label: okLabel || 'OK', primary: true, fn: submit }], { onDismiss });
   const first = Object.values(inputs)[0];
   if (first) { setTimeout(() => { first.focus(); if (first.select) first.select(); }, 30); }
   body.addEventListener('keydown', e => {
     if (e.key === 'Enter' && e.target.tagName !== 'TEXTAREA') { e.preventDefault(); if (submit() !== false) closeModal(); }
-    if (e.key === 'Escape') closeModal();
+    if (e.key === 'Escape') { e.stopPropagation(); closeModal(true); }
   });
 }
 
 /* ================= history ================= */
+/* Background images are big data URLs, so history stores an index into this list instead of the image itself. */
+const BG_SRCS = [];
+function bgSrcId(src) { if (!src) return -1; let i = BG_SRCS.indexOf(src); if (i < 0) { BG_SRCS.push(src); i = BG_SRCS.length - 1; } return i; }
+function loadBgImage(src) {
+  S.img = null; if (!src) return;
+  const im = new Image(); im.onload = () => { if (S.P.bg && S.P.bg.src === src) { S.img = im; requestDraw(); } }; im.onerror = () => toast('Could not load the floor plan image.');
+  im.src = src;
+}
 function snapshot() {
   const P = S.P;
-  return JSON.stringify({ items: P.items, nextId: P.nextId, meta: P.meta, bg: P.bg ? { x: P.bg.x, y: P.bg.y, scale: P.bg.scale, opacity: P.bg.opacity, show: P.bg.show } : null });
+  return JSON.stringify({ items: P.items, nextId: P.nextId, meta: P.meta, bg: P.bg ? { x: P.bg.x, y: P.bg.y, scale: P.bg.scale, opacity: P.bg.opacity, show: P.bg.show, sid: bgSrcId(P.bg.src) } : null });
 }
 function commit() {
   S.hist.splice(S.hi + 1); S.hist.push(snapshot()); if (S.hist.length > 150) S.hist.shift(); S.hi = S.hist.length - 1;
@@ -112,7 +124,14 @@ function commit() {
 }
 function restore(str) {
   const d = JSON.parse(str), P = S.P;
-  P.items = d.items; P.nextId = d.nextId; P.meta = d.meta; if (d.bg && P.bg) Object.assign(P.bg, d.bg);
+  P.items = d.items; P.nextId = d.nextId; P.meta = d.meta;
+  if (!d.bg) { P.bg = null; S.img = null; }
+  else {
+    const src = d.bg.sid >= 0 ? BG_SRCS[d.bg.sid] : null, changed = !P.bg || P.bg.src !== src;
+    P.bg = { src, x: d.bg.x, y: d.bg.y, scale: d.bg.scale, opacity: d.bg.opacity, show: d.bg.show };
+    if (d.bg.opacity != null) S.bgOpacity = d.bg.opacity;
+    if (changed) loadBgImage(src);
+  }
   S.sel = new Set([...S.sel].filter(id => byId(id)));
   S.draft = null; closeFloat(); renderPanel(); updateBanner(); markDirty(); requestDraw();
 }
@@ -127,28 +146,45 @@ function migrate(P) {
   P.nextId = P.nextId || (P.items.reduce((m, i) => Math.max(m, i.id || 0), 0) + 1);
   return P;
 }
-function setProject(P) {
-  S.P = migrate(P); S.sel = new Set(); S.draft = null; S.img = null;
+/* file = the projects\<file>.json this project was opened from, or null for a project that has never been saved
+   (new, example, imported). A null file gets a fresh name on first save that does not collide with an existing one,
+   so autosave never overwrites a different project. */
+function setProject(P, file) {
+  S.P = migrate(P); S.sel = new Set(); S.draft = null; S.img = null; S.file = file || null;
+  if (P.bg && P.bg.src) { S.bgOpacity = P.bg.opacity == null ? 0.45 : P.bg.opacity; loadBgImage(P.bg.src); }
   S.hist = []; S.hi = -1; S.hist.push(snapshot()); S.hi = 0; S.dirty = false;
-  if (P.bg && P.bg.src) {
-    const im = new Image(); im.onload = () => { S.img = im; requestDraw(); }; im.onerror = () => toast('Could not load the floor plan image.');
-    im.src = P.bg.src; S.bgOpacity = P.bg.opacity == null ? 0.45 : P.bg.opacity;
-  }
   setTool('select'); fitView(); renderPanel(); updateBanner(); updateUndoButtons(); syncTitle(); requestDraw();
 }
 function fileName() {
-  const n = String(S.P.meta.name || '').replace(/[^A-Za-z0-9 _\-.]/g, '').trim().replace(/^[^A-Za-z0-9]+/, '').slice(0, 60);
+  const n = String(S.P.meta.name || '').replace(/[^A-Za-z0-9 _\-.]/g, '').trim().replace(/^[^A-Za-z0-9]+/, '').slice(0, 58).trim();
   return n || 'project';
+}
+let filePick = null;
+function saveTarget() {
+  if (S.file) return Promise.resolve(S.file);
+  if (!filePick) filePick = (async () => {
+    const base = fileName(); let taken = new Set();
+    try { taken = new Set((await API.list()).map(p => p.name.toLowerCase())); } catch (e) { throw new Error('could not list projects'); }
+    let name = base;
+    for (let k = 2; taken.has(name.toLowerCase()); k++) name = base.slice(0, 64 - String(k).length - 1).trim() + ' ' + k;
+    S.file = name; return name;
+  })().finally(() => { filePick = null; });
+  return filePick;
 }
 function markDirty() {
   S.dirty = true; $('#saveState').textContent = 'Unsaved changes…';
   clearTimeout(S.saveTimer); S.saveTimer = setTimeout(autosave, 2500);
 }
 async function autosave() {
-  const txt = JSON.stringify(S.P);
-  try { localStorage.setItem('pb.autosave', txt); } catch (e) { /* too big or blocked: ignore */ }
+  const P = S.P, txt = JSON.stringify(P);
+  try { localStorage.setItem('pb.autosave', txt); localStorage.setItem('pb.autosave.file', S.file || ''); } catch (e) { /* too big or blocked: ignore */ }
   if (API.ok) {
-    try { await API.save(fileName(), txt); S.dirty = false; $('#saveState').textContent = 'Saved ' + new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + ' → projects\\' + fileName() + '.json'; }
+    try {
+      const f = await saveTarget(); if (S.P !== P) return;   // project was switched while picking a name
+      await API.save(f, txt); S.dirty = false;
+      try { localStorage.setItem('pb.autosave.file', f); } catch (e) { /* ignore */ }
+      $('#saveState').textContent = 'Saved ' + new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + ' → projects\\' + f + '.json';
+    }
     catch (e) { $('#saveState').textContent = 'Could not save to disk (' + e.message + ')'; }
   } else $('#saveState').textContent = 'Server not running - only autosaved in this browser';
 }
@@ -185,7 +221,7 @@ async function openDialog() {
   let list = [];
   if (API.ok) { try { list = await API.list(); } catch (e) { /* ignore */ } }
   const body = h('div', null,
-    API.ok ? (list.length ? list.map(p => h('button', { class: 'proj', onclick: async () => { try { setProject(await API.load(p.name)); closeModal(); toast('Opened "' + p.name + '"'); } catch (e) { toast('Could not open that project'); } } },
+    API.ok ? (list.length ? list.map(p => h('button', { class: 'proj', onclick: async () => { try { setProject(await API.load(p.name), p.name); closeModal(); toast('Opened "' + p.name + '"'); } catch (e) { toast('Could not open that project'); } } },
       h('span', null, p.name), h('small', null, new Date(p.modified).toLocaleString()))) : h('p', { class: 'note' }, 'No saved projects yet.'))
       : h('p', { class: 'note' }, 'The local server is not running, so saved projects cannot be listed. Start it with Start-BasementPlanner.cmd, or load a project file instead.'),
     h('div', { class: 'row' }, h('button', { class: 'btn', onclick: () => { closeModal(); importFile(); } }, 'Load a project file (.json)…')));
@@ -193,11 +229,11 @@ async function openDialog() {
 }
 async function loadExample(file) {
   file = file || 'layout-1';
-  if (!confirm('Load this example layout? (Your current project stays saved in the projects folder.)')) return;
+  if (!confirm('Load this example layout? Your current project stays in the projects folder; edits to the example are saved as a new project file.')) return;
   try { const r = await fetch('layouts/' + file + '.json'); if (!r.ok) throw 0; setProject(await r.json()); toast('Example layout loaded - it is only an example, not for submittal.', 4500); } catch (e) { toast('Could not load the example file.'); }
 }
 async function newBlank() {
-  if (!confirm('Start a new blank project? (Your current project stays saved in the projects folder.)')) return;
+  if (!confirm('Start a new blank project? Your current project stays in the projects folder.')) return;
   const P = PB.newProject(); P.meta.name = 'New Project'; setProject(P);
 }
 
@@ -441,7 +477,8 @@ function renderOptbar() {
   } else if (t === 'line') {
     add(L('Type', sel(Object.keys(PB.LINE_TYPES).map(k => [k, PB.LINE_TYPES[k].name]), o.ltype, v => { o.ltype = v; })));
   } else if (t === 'room') {
-    add(L('Ceiling height', h('input', { value: fmt(o.roomCeil), style: 'width:80px', onchange: e => { const v = PB.parseLen(e.target.value); if (v) o.roomCeil = v; else e.target.value = fmt(o.roomCeil); } })), h('span', { class: 'tip' }, 'Shown on the plan under the room name. Use 0 to hide.'));
+    const m = S.P.meta, cur = () => (m.ceiling == null ? 96 : m.ceiling);
+    add(L('Ceiling height', h('input', { value: fmt(cur()), style: 'width:80px', onchange: e => { const v = PB.parseLen(e.target.value); if (v != null && v >= 0) { m.ceiling = v; commit(); } else e.target.value = fmt(cur()); } })), h('span', { class: 'tip' }, 'Shown on the plan under the room name. Use 0 to hide.'));
   } else if (t === 'text') {
     add(L('Size', sel([[0.1, 'Small'], [0.13, 'Normal'], [0.18, 'Large'], [0.25, 'Heading']], o.textH, v => { o.textH = +v; })));
   } else if (t === 'stair') {
@@ -520,12 +557,12 @@ function hostAt(p, w) {
   if (!best) return null;
   const wl = best.wall, L = D(wl.a, wl.b), u = [(wl.b[0] - wl.a[0]) / L, (wl.b[1] - wl.a[1]) / L], n = [-u[1], u[0]];
   let s = Math.round(best.pr.t * L); s = L > w ? clamp(s, w / 2, L - w / 2) : L / 2;
-  if (S.snap.grid && S.snap.size >= 3 && !S.mouse.alt) { const left = Math.round((s - w / 2) / S.snap.size) * S.snap.size; s = clamp(left + w / 2, w / 2, Math.max(w / 2, L - w / 2)); }
+  if (L > w && S.snap.grid && S.snap.size >= 3 && !S.mouse.alt) { const left = Math.round((s - w / 2) / S.snap.size) * S.snap.size; s = clamp(left + w / 2, w / 2, Math.max(w / 2, L - w / 2)); }
   const side = ((p[0] - best.pr.q[0]) * n[0] + (p[1] - best.pr.q[1]) * n[1]) >= 0 ? 1 : -1;
   return { wall: wl, s, side };
 }
 function nextTag(prefix) {
-  let m = 0; S.P.items.forEach(i => { const mm = i.tag && i.tag.match(new RegExp('^' + prefix + '(\\d+)$')); if (mm) m = Math.max(m, +mm[1]); }); return prefix + (m + 1);
+  let m = 0; S.P.items.forEach(i => { const mm = i.tag && i.tag.match(new RegExp('^' + prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(\\d+)$')); if (mm) m = Math.max(m, +mm[1]); }); return prefix + (m + 1);
 }
 function ghostOpening() {
   const isDoor = S.tool === 'door', w = isDoor ? S.o.doorW : S.o.winW, host = hostAt(S.mouse.w, w); if (!host) return null;
@@ -583,10 +620,11 @@ function pasteClip(offset) {
   items.forEach(i => {
     const old = i.id; i.id = map[old];
     if ((i.type === 'door' || i.type === 'window')) { if (i.wid != null && map[i.wid] != null) i.wid = map[i.wid]; else { i.wid = null; } }
-    moveItem(i, clone(i), off, off); if ((i.type === 'door' || i.type === 'window') && i.wid == null) { i.x += off; i.y += off; }
+    moveItem(i, clone(i), off, off);   // also moves unhosted doors/windows (wid is null by now)
     if (i.tag) i.tag = nextTag(i.tag.replace(/\d+$/, ''));
+    S.P.items.push(i);                  // push now so the next pasted door/window gets the next tag number
   });
-  items.forEach(i => S.P.items.push(i)); PB.syncHosted(S.P);
+  PB.syncHosted(S.P);
   S.sel = new Set(items.map(i => i.id)); commit(); renderPanel(); requestDraw();
 }
 function scaleDrawing(f, items) {
@@ -678,7 +716,8 @@ function finishPoly(closed) {
     if (pts.length < 3) { requestDraw(); return; }
     const area = Math.abs(PB.polyArea(pts)) / 144;
     ask('New room (' + Math.round(area) + ' SF)', [{ key: 'name', label: 'Room name', value: '', list: ['Bedroom', 'Bathroom', 'Family room', 'Storage', 'Mechanical', 'Laundry', 'Office', 'Wet bar', 'Closet', 'Hall'], hint: 'Leave blank for an unnamed area.' }],
-      v => { addItems([{ type: 'room', status: S.status, pts, name: v.name.trim(), ceil: S.o.roomCeil, lp: null }], 'Add room'); }, 'Add room');
+      v => { addItems([{ type: 'room', status: S.status, pts, name: v.name.trim(), ceil: S.P.meta.ceiling == null ? 96 : S.P.meta.ceiling, lp: null }], 'Add room'); }, 'Add room', null,
+      () => { if (S.tool === 'room' && !S.draft) { S.draft = { pts }; toast('Room not added. Press Enter to name it, or Esc to discard the outline.', 4000); requestDraw(); } });
   }
 }
 function cancelDraft() { S.draft = null; closeFloat(); requestDraw(); }
@@ -814,7 +853,7 @@ function typedLength(len) {
 /* ================= keyboard ================= */
 function onKey(e) {
   const tag = e.target.tagName, typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
-  if (!$('#modal').hidden) { if (e.key === 'Escape') closeModal(); return; }
+  if (!$('#modal').hidden) { if (e.key === 'Escape') closeModal(true); return; }
   if (typing) { if (e.key === 'Escape') e.target.blur(); return; }
   const k = e.key, K = k.length === 1 ? k.toLowerCase() : k, ctrl = e.ctrlKey || e.metaKey;
   if (k === ' ') { S.spaceDown = true; e.preventDefault(); return; }
@@ -979,7 +1018,7 @@ function panelLayers(b) {
 function panelProject(b) {
   const m = S.P.meta, f = (label, key, ph, area) => fld(label, txtIn(() => m[key] || '', v => { m[key] = v; if (key === 'name') syncTitle(); }, { area }), ph);
   b.append(h('div', { class: 'sec', style: 'margin-top:0' }, 'Title block'), f('Project name', 'name'), f('Address', 'address'), f('Parcel / PIN', 'parcel'), f('Owner', 'owner'), f('Drawn by', 'designer'), f('Contractor', 'contractor'), f('Date', 'date', 'e.g. ' + new Date().toLocaleDateString()),
-    fld('Ceiling height', lenIn(() => m.ceiling || 96, v => { m.ceiling = v; }), 'Default for new rooms.'),
+    fld('Ceiling height', lenIn(() => (m.ceiling == null ? 96 : m.ceiling), v => { m.ceiling = v; }), 'Default for new rooms (same setting as the Room tool). 0 = not shown.'),
     fld('North arrow (deg)', numIn(() => m.north || 0, v => { m.north = v; }), '0 = up, 90 = pointing right. Rotates the arrow only.'),
     fld('Furring depth', lenIn(() => m.furring || 0, v => { m.furring = Math.max(0, v); }), 'Concrete face to finished wall face: studs + drywall + any insulation or gap. Typically 4 1/2" - 5" with a small gap, about 7 1/2" if you keep 3 1/2" hanging blanket insulation and set 2x4 studs against it. Measure yours.'),
     h('div', { class: 'row' }, btn('Add / update furring walls', () => { const n = PB.applyFurring(S.P, m.furring || 0); commit(); requestDraw(); renderPanel(); toast(n ? n + ' furring wall pieces drawn along the concrete (open at windows, stairs, panel, radon pipe). Draw rooms to the finished face.' : 'Enter a furring depth first (or the foundation walls are not a closed loop).'); }), btn('Remove furring', () => { PB.applyFurring(S.P, 0); commit(); requestDraw(); renderPanel(); })),
@@ -1157,14 +1196,14 @@ function bind() {
   $('#gridSize').onchange = e => { S.snap.size = +e.target.value; requestDraw(); };
   const fm = $('#fileMenu'); $('#btnFile').onclick = e => { e.stopPropagation(); fm.hidden = !fm.hidden; }; document.addEventListener('click', () => { fm.hidden = true; });
   $$('#fileMenu button').forEach(b => b.onclick = () => ({ new: newBlank, open: openDialog, save: saveNow, export: exportFile, import: importFile, bgimg: replaceBg, example: loadExample })[b.dataset.act](b.dataset.file));
-  window.addEventListener('beforeunload', e => { if (S.dirty && !API.ok) { e.preventDefault(); e.returnValue = ''; } });
+  window.addEventListener('beforeunload', e => { if (S.dirty) { e.preventDefault(); e.returnValue = ''; } });   // dirty is cleared only by a successful disk save
 }
 async function init() {
   buildTools(); buildLib(); bind(); syncSnapUI(); resize(); setTool('select');
   await API.ping();
   let loaded = false;
-  if (API.ok) { try { const list = await API.list(); if (list.length) { setProject(await API.load(list[0].name)); toast('Opened "' + list[0].name + '" (most recent). File > Open lists the others.', 4000); loaded = true; } } catch (e) { /* fall through */ } }
-  if (!loaded) { try { const ls = localStorage.getItem('pb.autosave'); if (ls) { setProject(JSON.parse(ls)); loaded = true; } } catch (e) { /* ignore */ } }
+  if (API.ok) { try { const list = await API.list(); if (list.length) { setProject(await API.load(list[0].name), list[0].name); toast('Opened "' + list[0].name + '" (most recent). File > Open lists the others.', 4000); loaded = true; } } catch (e) { /* fall through */ } }
+  if (!loaded) { try { const ls = localStorage.getItem('pb.autosave'); if (ls) { setProject(JSON.parse(ls), localStorage.getItem('pb.autosave.file') || null); loaded = true; } } catch (e) { /* ignore */ } }
   if (!loaded) { try { const r = await fetch('default-project.json'); setProject(await r.json()); loaded = true; if (API.ok) { markDirty(); } } catch (e) { setProject(PB.newProject()); } }
   $('#saveState').textContent = API.ok ? 'Autosave to projects folder: on' : 'Server not running - autosaving in this browser only';
   let seen = false; try { seen = localStorage.getItem('pb.seenHelp'); } catch (e) { /* ignore */ }

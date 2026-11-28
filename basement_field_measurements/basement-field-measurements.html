@@ -39,7 +39,8 @@ td input.wide{width:210px;text-align:left}
 td input.notes{width:260px;text-align:left}
 td input.ends{width:52px;text-align:left}
 td select,.grid2 select{padding:3px;border:1px solid var(--line);border-radius:4px}
-td.calc{text-align:right;color:#444;min-width:56px}
+td.calc{text-align:right;color:#444;min-width:56px;padding-right:14px}
+th.num{text-align:right;padding-right:14px}
 .chip{display:inline-block;padding:1px 8px;border-radius:10px;font-size:12px;font-weight:600}
 .chip.ok{background:#dafbe1;color:var(--ok)}.chip.bad{background:#ffebe9;color:var(--bad)}.chip.warn{background:#fff8c5;color:var(--warn)}.chip.info{background:#eaeef2;color:#444}
 .hint{color:var(--mut);font-size:13px;margin:6px 0}
@@ -119,6 +120,7 @@ td[data-label=""]::before{display:none}
       <label>Image <input id="opac" type="range" min="0.2" max="1" step="0.05" value="0.8"></label>
       <label><input id="showOutline" type="checkbox" checked> Calibration outline</label>
       <label><input id="showLabels" type="checkbox" checked> Labels</label>
+      <label><input id="showWalls" type="checkbox" checked> Wall measurements</label>
     </div>
     <div id="msg">Tip: tap Pin on a feature, then tap the plan to set its Plan X/Y. Drag a blue ring to move it.</div>
   </section>
@@ -140,7 +142,7 @@ td[data-label=""]::before{display:none}
     </div>
 
     <div class="tab" id="t-room">
-      <div class="hint">Measure surface to surface. Insulated ends lists which wall sides the tape touched at each end (W, S, E, N; blank for framed or no-insulation ends); Concrete = Measured minus the thickness at those ends. Plan values are scaled from the listing image (about &plusmn;6 in).</div>
+      <div class="hint">Measure surface to surface. Insulated ends lists which wall sides the tape touched at each end (W, S, E, N; blank for framed or no-insulation ends); Concrete = Measured plus the thickness at those ends (the tape stops short of the concrete). Plan values are scaled from the listing image (about &plusmn;6 in).</div>
       <div class="scroll"><table id="wtable"></table></div>
       <p class="hint">Control point B X (in): <b id="ctrlB"></b> (uses the measured lobe south wall once entered)</p>
     </div>
@@ -153,12 +155,10 @@ td[data-label=""]::before{display:none}
 
     <div class="tab" id="t-ins">
       <div class="hint">Everything you tape is to the surface of the wall insulation. Probe through it to bare concrete in a few places per wall; the average thickness is then added back to give concrete-to-concrete values.</div>
-      <h2>Probe log</h2>
-      <div class="scroll"><table id="ptable"></table></div>
-      <p><button id="addP">Add probe</button></p>
-      <h2 style="margin-top:14px">Thickness used per wall side</h2>
+      <h2>Probe readings per wall side</h2>
+      <div class="hint">Type every thickness you probed on that side, separated by commas, in inches: <code>3.25, 3.5, 3 3/8</code>. Decimals and fractions both work. "Where probed" is an optional note for yourself; it is only exported, not used in any calculation.</div>
       <div class="scroll"><table id="itable"></table></div>
-      <div class="hint">A side with no probes borrows the average of all probes and shows Estimated. Spread above the cross-check tolerance means the blanket varies; probe more spots or use the pressed-board reading.</div>
+      <div class="hint">A side with no readings borrows the average of all readings and shows Estimated. Spread above the cross-check tolerance means the blanket varies; probe more spots or use the pressed-board reading.</div>
       <div class="grid2" style="margin-top:8px"><label>Corner A datum</label><select id="datum"><option value="surface">Insulation surface</option><option value="concrete">Concrete face</option></select><span style="color:#666">Where you set corner A and measured X/Y from. Surface adds the W and S thickness to get Conc X/Y.</span></div>
     </div>
 
@@ -180,7 +180,7 @@ td[data-label=""]::before{display:none}
         <dt>Error vs A / vs B</dt><dd>Taped distance minus the distance X and Y predict. Near 0 means they agree. A big number means one measurement is off.</dd>
         <dt>Check</dt><dd><b>Re-measure</b>: an error is over the tolerance. <b>Differs from plan</b>: X/Y is further than the plan tolerance from Plan X/Y. <b>OK</b>: cross-checks pass. <b>Entered</b>: X/Y filled in, no taped distances yet.</dd>
         <dt>Conc X, Conc Y</dt><dd>X and Y plus the insulation thickness on the west and south walls: the feature's position from the concrete corner. Used for the plan overlay and the plan check. The taped cross-checks stay in your original surface coordinates.</dd>
-        <dt>Insulated ends / Concrete</dt><dd>On Room walls: which wall sides the tape ended on. Concrete = Measured minus the thickness at each of those ends. The control point B X stays the raw surface measurement.</dd>
+        <dt>Insulated ends / Concrete</dt><dd>On Room walls: which wall sides the tape ended on. Concrete = Measured plus the thickness at each of those ends. The control point B X stays the raw surface measurement.</dd>
         <dt>Saving</dt><dd>Entries save automatically in this browser on this computer. Use Export JSON to back up or move to another machine; clearing browser data erases them.</dd>
       </dl>
     </div>
@@ -234,7 +234,7 @@ const DEF={
   {loc:'',item:'',h:null,notes:''},
   {loc:'',item:'',h:null,notes:''}
  ],
- ins:{datum:'surface',probes:[{side:'W',loc:'',t:null},{side:'W',loc:'',t:null},{side:'S',loc:'',t:null},{side:'S',loc:'',t:null},{side:'E',loc:'',t:null},{side:'E',loc:'',t:null},{side:'N',loc:'',t:null},{side:'N',loc:'',t:null}]},
+ ins:{datum:'surface',read:{W:'',S:'',E:'',N:''},where:{W:'',S:'',E:'',N:''}},
  corners:[['A',0,0],['B',188.8,0],['C',188.8,95.2],['D',133.8,95.2],['E',133.8,145.4],['F',226.9,145.4],['G',226.9,100.8],['H',422.6,100.8],['I',422.6,313.2],['J',199.1,313.2],['K',199.1,292.6],['L',0,292.6]]
 };
 const ITEMS=['','Ceiling','Beam','Duct','Pipe','Other','Stair headroom','Bath/laundry ceiling'];
@@ -242,23 +242,37 @@ const clone=o=>JSON.parse(JSON.stringify(o));
 const num=v=>{if(v==null)return null;v=String(v).trim();if(v==='')return null;const n=Number(v);return isFinite(n)?n:null};
 const fmt=(v,d=3)=>v==null?'':String(Math.round(v*Math.pow(10,d))/Math.pow(10,d));
 let S=load();
-function migrate(j){j.corners=j.corners||clone(DEF.corners);j.ins=j.ins||clone(DEF.ins);j.ins.probes=j.ins.probes||[];j.ins.datum=j.ins.datum||'surface';j.walls.forEach((w,i)=>{if(w.ends===undefined){const d=DEF.walls.find(x=>x.name===w.name);w.ends=d?d.ends:''}});return j}
+function migrate(j){j.corners=j.corners||clone(DEF.corners);j.ins=j.ins||clone(DEF.ins);if(!j.ins.read){const r={W:'',S:'',E:'',N:''},wh={W:'',S:'',E:'',N:''};(j.ins.probes||[]).forEach(p=>{if(!(p.side in r))return;if(p.t!=null)r[p.side]+=(r[p.side]?', ':'')+p.t;if(p.loc)wh[p.side]+=(wh[p.side]?'; ':'')+p.loc});j.ins.read=r;j.ins.where=j.ins.where||wh}delete j.ins.probes;j.ins.where=j.ins.where||{W:'',S:'',E:'',N:''};j.ins.datum=j.ins.datum||'surface';j.walls.forEach((w,i)=>{if(w.ends===undefined){const d=DEF.walls.find(x=>x.name===w.name);w.ends=d?d.ends:''}});return j}
 function load(){try{const j=JSON.parse(localStorage.getItem(KEY)||'null');if(j&&j.features&&j.walls&&j.heights&&j.set)return migrate(j)}catch(e){}return clone(DEF)}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 
 /* ---------- calculations ---------- */
 const SIDES=[['W','W \u2013 left wall'],['S','S \u2013 south walls'],['E','E \u2013 east wall'],['N','N \u2013 north walls (incl. jog)']];
 let IS={};
+/* "3.25, 3.5; 3 3/8" -> {vals:[3.25,3.5,3.375], bad:[]}. Commas or semicolons separate readings. */
+function parseReadings(txt){
+  const vals=[],bad=[];
+  String(txt||'').split(/[,;]+/).map(x=>x.trim().replace(/\s*(\"|in)$/,'')).filter(Boolean).forEach(t=>{
+    let m;
+    if(/^\d*\.?\d+$/.test(t))vals.push(parseFloat(t));
+    else if((m=t.match(/^(\d+)\s+(\d+)\s*\/\s*(\d+)$/))&&+m[3])vals.push(+m[1]+m[2]/m[3]);
+    else if((m=t.match(/^(\d+)\s*\/\s*(\d+)$/))&&+m[2])vals.push(m[1]/m[2]);
+    else bad.push(t);
+  });
+  return{vals,bad};
+}
 function insStats(){
-  const pr=S.ins.probes.filter(p=>p.t!=null),mean=a=>a.reduce((x,y)=>x+y,0)/a.length,avgAll=pr.length?mean(pr.map(p=>p.t)):null,o={};
-  SIDES.forEach(([k])=>{const v=pr.filter(p=>p.side===k).map(p=>p.t),avg=v.length?mean(v):null;
-    o[k]={n:v.length,avg,spread:v.length>1?Math.max(...v)-Math.min(...v):null,used:avg!=null?avg:(avgAll!=null?avgAll:0),src:avg!=null?'own':(avgAll!=null?'all':'none')}});
+  const mean=a=>a.reduce((x,y)=>x+y,0)/a.length,P={};
+  SIDES.forEach(([k])=>{P[k]=parseReadings(S.ins.read[k])});
+  const all=[].concat(...SIDES.map(([k])=>P[k].vals)),avgAll=all.length?mean(all):null,o={};
+  SIDES.forEach(([k])=>{const v=P[k].vals,avg=v.length?mean(v):null;
+    o[k]={n:v.length,avg,bad:P[k].bad,spread:v.length>1?Math.max(...v)-Math.min(...v):null,used:avg!=null?avg:(avgAll!=null?avgAll:0),src:avg!=null?'own':(avgAll!=null?'all':'none')}});
   return o;
 }
 IS=insStats();
 const endsOf=w=>(w.ends||'').toUpperCase().split(/[^A-Z]+/).filter(Boolean);
 const wallCorr=w=>endsOf(w).reduce((a,e)=>a+(IS[e]?IS[e].used:0),0);
-const wallConc=w=>w.meas==null?null:w.meas-wallCorr(w);
+const wallConc=w=>w.meas==null?null:w.meas+wallCorr(w);   // tape stops on the insulation, so concrete-to-concrete is longer
 const conc=f=>f.x==null||f.y==null?[null,null]:S.ins.datum==='concrete'?[f.x,f.y]:[f.x+IS.W.used,f.y+IS.S.used];
 const ctrlBX=()=>{const w=S.walls[1];return w.meas!=null?w.meas:w.plan};
 function calc(f){
@@ -275,7 +289,7 @@ function calc(f){
   }
   return{ea,eb,st};
 }
-const chipClass=s=>s==='OK'?'ok':(s==='Re-measure'||s.startsWith('Too low'))?'bad':(s==='Differs from plan'||s==='Estimated'||s.startsWith('Varies'))?'warn':'info';
+const chipClass=s=>s==='OK'?'ok':(s==='Re-measure'||s.startsWith('Too low')||s.startsWith("Can't read"))?'bad':(s==='Differs from plan'||s==='Estimated'||s.startsWith('Varies'))?'warn':'info';
 function setChip(el,s){el.textContent=s;el.className='chip '+(s?chipClass(s):'');el.style.display=s?'':'none'}
 function hmin(item){if(!item)return null;if(item==='Ceiling')return S.set.minCeil;if(item==='Stair headroom')return S.set.minStair;if(item==='Bath/laundry ceiling')return S.set.minBath;return S.set.minBeam}
 const toPx=(x,y)=>[S.set.ox+x/S.set.ipp,S.set.oy-y/S.set.ipp];
@@ -343,20 +357,13 @@ function buildHeights(){
 function buildIns(){
   const ds=document.getElementById('datum');ds.value=S.ins.datum;ds.onchange=()=>{S.ins.datum=ds.value;save();refresh()};
   const t=document.getElementById('itable');t.innerHTML='';refs.ins={};
-  t.append(el('thead',{},el('tr',{},...['Wall side','Probes','Average (in)','Spread (in)','Used (in)','Status'].map(h=>el('th',{text:h})))));
+  t.append(el('thead',{},el('tr',{},...['Wall side','Readings (in), comma separated','Probes','Average (in)','Spread (in)','Used (in)','Status','Where probed (optional)'].map(h=>el('th',{text:h})))));
   const tb=el('tbody');
   SIDES.forEach(([k,l])=>{const n=cell('Probes','calc'),a=cell('Average (in)','calc'),sp=cell('Spread (in)','calc'),u=cell('Used (in)','calc'),chip=el('span',{class:'chip'});
-    tb.append(el('tr',{},cell('','full wname',document.createTextNode(l)),n,a,sp,u,cell('Status','',chip)));refs.ins[k]={n,a,sp,u,chip}});
+    const rd=txtIn(S.ins.read,k,'wide');rd.placeholder='e.g. 3.25, 3.5, 3 3/8';rd.setAttribute('inputmode','text');
+    const wh=txtIn(S.ins.where,k,'notes');wh.placeholder='e.g. 2 ft from SW corner; by window';
+    tb.append(el('tr',{},cell('','full wname',document.createTextNode(l)),cell('Readings (in)','full',rd),n,a,sp,u,cell('Status','',chip),cell('Where probed','full',wh)));refs.ins[k]={n,a,sp,u,chip}});
   t.append(tb);
-  const p=document.getElementById('ptable');p.innerHTML='';
-  p.append(el('thead',{},el('tr',{},...['Wall side','Thickness (in)','Where probed',''].map(h=>el('th',{text:h})))));
-  const pb=el('tbody');
-  S.ins.probes.forEach((r,i)=>{
-    const sel=el('select',{});SIDES.forEach(([k,l])=>sel.append(el('option',{value:k,text:l})));sel.value=r.side;sel.addEventListener('change',()=>{r.side=sel.value;save();refresh()});
-    const del=el('button',{class:'x',onclick:()=>{S.ins.probes.splice(i,1);save();buildIns();refresh()}},'\u2715 Remove');
-    pb.append(el('tr',{},cell('Wall side','',sel),cell('Thickness (in)','',numIn(r,'t')),cell('Where probed','full',txtIn(r,'loc','wide')),cell('','full del',del)));
-  });
-  p.append(pb);
 }
 /* ---------- Settings ---------- */
 function buildSettings(){
@@ -369,13 +376,16 @@ function buildSettings(){
 }
 
 /* ---------- Refresh computed cells + overlay ---------- */
+function alignHeads(){   // right-align the header of every column whose cells are right-aligned numbers
+  document.querySelectorAll("table").forEach(t=>{const r=t.querySelector("tbody tr"),hs=t.querySelectorAll("thead th");if(!r)return;[...r.children].forEach((td,i)=>{if(hs[i])hs[i].classList.toggle("num",td.classList.contains("calc"))})});
+}
 function refresh(){
-  IS=insStats();
+  IS=insStats();alignHeads();
   S.features.forEach((f,i)=>{const r=refs.feat[i];if(!r)return;const c=calc(f);const cx=conc(f);r.ccx.textContent=fmt(cx[0],2);r.ccy.textContent=fmt(cx[1],2);r.ea.textContent=fmt(c.ea);r.eb.textContent=fmt(c.eb);setChip(r.chip,c.st);r.tr.classList.toggle('placing',placing===i);r.pin.classList.toggle('on',placing===i)});
   S.walls.forEach((w,i)=>{const r=refs.wall[i];if(!r)return;const wc=wallConc(w);r.cc.textContent=wc==null?'':fmt(wc,2);if(w.plan!=null&&wc!=null){const d=wc-w.plan;r.d.textContent=fmt(d);setChip(r.chip,Math.abs(d)>S.set.planTol?'Differs from plan':'OK')}else{r.d.textContent='';setChip(r.chip,'')}});
   S.heights.forEach((h,i)=>{const r=refs.hgt[i];if(!r)return;const m=hmin(h.item);r.m.textContent=m==null?'':String(m);setChip(r.chip,(h.h!=null&&m!=null)?(h.h<m?'Too low – check':'OK'):'')});
   SIDES.forEach(([k])=>{const r=refs.ins&&refs.ins[k];if(!r)return;const s=IS[k];r.n.textContent=s.n;r.a.textContent=s.avg==null?'':fmt(s.avg,2);r.sp.textContent=s.spread==null?'':fmt(s.spread,2);r.u.textContent=fmt(s.used,2);
-    setChip(r.chip,s.src==='none'?'No probes':s.src==='all'?'Estimated':(s.spread!=null&&s.spread>S.set.tol)?'Varies \u2013 add probes':'OK')});
+    setChip(r.chip,s.bad.length?"Can't read: "+s.bad.join(', '):s.src==='none'?'No probes':s.src==='all'?'Estimated':(s.spread!=null&&s.spread>S.set.tol)?'Varies \u2013 add probes':'OK')});
   document.getElementById('ctrlB').textContent=fmt(ctrlBX());
   drawOverlay();
 }
@@ -384,6 +394,44 @@ function refresh(){
 const NS='http://www.w3.org/2000/svg';
 const svg=document.getElementById('plan'),dyn=document.getElementById('dyn');
 function s(tag,attrs,text){const e=document.createElementNS(NS,tag);for(const k in attrs)e.setAttribute(k,attrs[k]);if(text!=null)e.textContent=text;return e}
+/* Which part of the A-L outline each Room walls row measures (by row name). A function returns explicit
+   [x,y] inch points for rows that are not one outline segment. */
+const WALL_SEG={
+  'Left wall (A up to NW corner)':['A','L'],
+  'Lobe south wall (A to B)':['A','B'],
+  'Lobe east wall (B up to stair box)':['B','C'],
+  'Stair box south face (underside)':['C','D'],
+  'Stair run, bottom step to top':['E','F'],
+  'North wall, left section':['L','K'],
+  'North jog (step toward top wall)':['K','J'],
+  'North wall, right section':['J','I'],
+  'East wall':['H','I'],
+  'South wall, right section':['G','H'],
+  'Overall width (left wall to east wall)':C=>{const y=(C.E[1]+C.K[1])/2;return[[C.L[0],y],[C.I[0],y]]}   // drawn across the room above the stair box
+};
+function ftIn(v){const t=Math.round(v*8),ft=Math.floor(t/96),r=t-ft*96,i=Math.floor(r/8),f=r%8;let fr='';if(f){const g=f%4===0?4:f%2===0?2:1;fr=' '+(f/g)+'/'+(8/g)}return ft+"'-"+i+fr+'"'}
+function inPoly(p,pts){let c=false;for(let i=0,j=pts.length-1;i<pts.length;j=i++){const a=pts[i],b=pts[j];if((a[1]>p[1])!==(b[1]>p[1])&&p[0]<(b[0]-a[0])*(p[1]-a[1])/(b[1]-a[1])+a[0])c=!c}return c}
+function drawWallValues(u){
+  const C={};S.corners.forEach(k=>{C[k[0]]=[k[1],k[2]]});
+  const poly=S.corners.map(k=>toPx(k[1],k[2])),col='#0b6b36';
+  S.walls.forEach(w=>{
+    if(w.meas==null)return;
+    const m=WALL_SEG[w.name];if(!m)return;
+    const ends=typeof m==='function'?m(C):[C[m[0]],C[m[1]]];if(!ends[0]||!ends[1])return;
+    const a=toPx(...ends[0]),b=toPx(...ends[1]),L=Math.hypot(b[0]-a[0],b[1]-a[1])||1;
+    const mid=[(a[0]+b[0])/2,(a[1]+b[1])/2];let n=[-(b[1]-a[1])/L,(b[0]-a[0])/L];
+    if(!inPoly([mid[0]+n[0]*4,mid[1]+n[1]*4],poly))n=[-n[0],-n[1]];          // put the label on the room side of the wall
+    if(typeof m==='function'){                                                 // dimension line for spans that are not a wall
+      dyn.append(s('line',{x1:a[0],y1:a[1],x2:b[0],y2:b[1],stroke:col,'stroke-width':1.6*u,'stroke-dasharray':(6*u)+' '+(4*u)}));
+      [a,b].forEach(p=>dyn.append(s('line',{x1:p[0]+n[0]*8*u,y1:p[1]+n[1]*8*u,x2:p[0]-n[0]*8*u,y2:p[1]-n[1]*8*u,stroke:col,'stroke-width':1.6*u})));
+      n=[0,-1];
+    }
+    let ang=Math.atan2(b[1]-a[1],b[0]-a[0])*180/Math.PI;if(ang>90)ang-=180;else if(ang<=-90)ang+=180;   // keep text upright
+    const off=16*u,x=mid[0]+n[0]*off,y=mid[1]+n[1]*off,t=ftIn(w.meas)+'  ('+fmt(w.meas,2)+')';
+    const el2=s('text',{x,y,class:'lbl','text-anchor':'middle','dominant-baseline':'middle',transform:'rotate('+ang+' '+x+' '+y+')',style:'fill:'+col+';font-size:'+(18*u)+'px;stroke-width:'+(4*u)+'px'},t);
+    el2.append(s('title',{},w.name+': measured '+fmt(w.meas,2)+' in'));dyn.append(el2);
+  });
+}
 function drawOverlay(){
   document.getElementById('bg').setAttribute('opacity',document.getElementById('opac').value);
   dyn.innerHTML='';
@@ -393,6 +441,7 @@ function drawOverlay(){
     dyn.append(s('polygon',{points:pts,fill:'none',stroke:'#d93025','stroke-width':2*u,'stroke-dasharray':(8*u)+' '+(6*u),opacity:.75}));
     [['A',-26,26],['B',8,26]].forEach(([l,dx,dy])=>{const c=S.corners.find(k=>k[0]===l);if(c){const p=toPx(c[1],c[2]);dyn.append(s('text',{x:p[0]+dx*u,y:p[1]+dy*u,class:'lbl',style:'fill:#d93025;font-size:'+(19*u)+'px;stroke-width:'+(5*u)+'px'},l))}});
   }
+  if(document.getElementById('showWalls').checked)drawWallValues(u);
   const labels=document.getElementById('showLabels').checked;
   S.features.forEach((f,i)=>{
     const hasP=f.px!=null&&f.py!=null,hasM=f.x!=null&&f.y!=null;
@@ -413,7 +462,7 @@ function drawOverlay(){
   });
 }
 window.addEventListener('resize',()=>drawOverlay());
-['opac','showOutline','showLabels'].forEach(id=>document.getElementById(id).addEventListener('input',drawOverlay));
+['opac','showOutline','showLabels','showWalls'].forEach(id=>document.getElementById(id).addEventListener('input',drawOverlay));
 
 /* drag + pin */
 let drag=null,placing=null;
@@ -441,7 +490,6 @@ document.getElementById('tabs').addEventListener('click',e=>{const b=e.target.cl
 document.getElementById('mnav').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setTab(b.dataset.t)});
 setTab('features');
 document.getElementById('addFeat').onclick=()=>{S.features.push({name:'New feature',x:null,y:null,size:null,px:null,py:null,ta:null,tb:null,notes:''});save();buildFeatures();refresh()};
-document.getElementById('addP').onclick=()=>{S.ins.probes.push({side:'W',loc:'',t:null});save();buildIns();refresh()};
 document.getElementById('addH').onclick=()=>{S.heights.push({loc:'',item:'',h:null,notes:''});save();buildHeights();refresh()};
 document.getElementById('calReset').onclick=()=>{Object.assign(S.set,DEFCAL);save();buildSettings();refresh()};
 function download(name,type,text){const a=el('a',{href:URL.createObjectURL(new Blob([text],{type})),download:name});document.body.append(a);a.click();a.remove()}
@@ -453,9 +501,8 @@ document.getElementById('btnCsv').onclick=()=>{
   S.features.forEach(f=>{const c=calc(f);const cx=conc(f);rows.push([f.name,f.x,f.y,f.size,fmt(cx[0],2),fmt(cx[1],2),c.st,f.px,f.py,f.ta,f.tb,fmt(c.ea),fmt(c.eb),f.notes])});
   rows.push([]);rows.push(['Wall','Plan est. (in)','Measured (in)','Insulated ends','Concrete (in)','Difference']);
   S.walls.forEach(w=>{const wc=wallConc(w);rows.push([w.name,w.plan,w.meas,w.ends,wc==null?'':fmt(wc,2),w.plan!=null&&wc!=null?fmt(wc-w.plan):''])});
-  rows.push([]);rows.push(['Insulation side','Where probed','Thickness (in)']);
-  S.ins.probes.forEach(r=>rows.push([r.side,r.loc,r.t]));
-  SIDES.forEach(([k])=>rows.push(['Used '+k,'',fmt(IS[k].used,2)]));
+  rows.push([]);rows.push(['Insulation side','Readings (in)','Probes','Used (in)','Where probed']);
+  SIDES.forEach(([k])=>rows.push([k,parseReadings(S.ins.read[k]).vals.join('; '),IS[k].n,fmt(IS[k].used,2),S.ins.where[k]]));
   rows.push([]);rows.push(['Location','Item','Clear height (in)','Min (in)']);
   S.heights.forEach(h=>rows.push([h.loc,h.item,h.h,hmin(h.item)]));
   download('basement-measurements-'+stamp()+'.csv','text/csv',rows.map(r=>r.map(q).join(',')).join('\r\n'));
