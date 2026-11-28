@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Basement Planner</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header id="top">
+  <div class="brand">Basement&nbsp;Planner</div>
+  <div class="menuwrap">
+    <button id="btnFile" class="btn">File &#9662;</button>
+    <div id="fileMenu" class="menu" hidden>
+      <button data-act="new">New blank project</button>
+      <button data-act="open">Open saved project&hellip;</button>
+      <button data-act="save">Save now <kbd>Ctrl+S</kbd></button>
+      <hr>
+      <button data-act="export">Download project file (.json)</button>
+      <button data-act="import">Load project file&hellip;</button>
+      <hr>
+      <button data-act="example" data-file="layout-1">Example layout 1 - Baseline: bedroom, family room, SE bath</button>
+      <button data-act="example" data-file="layout-2">Example layout 2 - Two bedrooms + den</button>
+      <button data-act="example" data-file="layout-3">Example layout 3 - Primary suite east + media room</button>
+      <button data-act="example" data-file="layout-4">Example layout 4 - No bedroom: office, gym, rec room</button>
+      <button data-act="example" data-file="layout-5">Example layout 5 - Open great room</button>
+      <button data-act="example" data-file="layout-6">Example layout 6 - Bath by water heater + big family room</button>
+      <button data-act="example" data-file="layout-7">Example layout 7 - Phase 1: no new plumbing</button>
+      <hr>
+      <button data-act="bgimg">Replace floor plan image&hellip;</button>
+    </div>
+  </div>
+  <div class="grp">
+    <button id="btnUndo" class="btn" title="Undo (Ctrl+Z)">&#8630; Undo</button>
+    <button id="btnRedo" class="btn" title="Redo (Ctrl+Y)">Redo &#8631;</button>
+  </div>
+  <div class="grp seg" id="statusSeg" title="Everything you draw next gets this status (keys 1 / 2 / 3)">
+    <span class="lbl">Draw as</span>
+    <button data-st="existing"><i class="dot ex"></i>Existing <kbd>1</kbd></button>
+    <button data-st="new" class="on"><i class="dot nw"></i>New <kbd>2</kbd></button>
+    <button data-st="demo"><i class="dot dm"></i>Demolish <kbd>3</kbd></button>
+  </div>
+  <div class="spacer"></div>
+  <span id="saveState" class="savestate"></span>
+  <button id="btnPrint" class="btn primary">Print / PDF&hellip;</button>
+  <button id="btnHelp" class="btn">Help</button>
+</header>
+<div id="optbar"></div>
+<div id="banner" hidden></div>
+<main>
+  <aside id="left">
+    <div id="tools" class="toolgrid"></div>
+    <div class="libhead">
+      <b>Fixtures &amp; components</b>
+      <input id="libSearch" type="search" placeholder="Search (toilet, outlet&hellip;)">
+    </div>
+    <div id="lib"></div>
+  </aside>
+  <section id="stage">
+    <canvas id="cv"></canvas>
+    <div id="floatBox" hidden>
+      <span id="floatLabel">Length:</span> <input id="floatIn" autocomplete="off" spellcheck="false">
+      <small>Enter = accept, Esc = cancel &nbsp;(e.g. 12'6" or 150)</small>
+    </div>
+    <div id="toast" hidden></div>
+    <div id="zoomBtns">
+      <button id="zIn" title="Zoom in">+</button><button id="zOut" title="Zoom out">&minus;</button><button id="zFit" title="Fit drawing (0)">Fit</button>
+    </div>
+  </section>
+  <aside id="right">
+    <nav id="tabs">
+      <button data-tab="props" class="on">Properties</button>
+      <button data-tab="layers">Layers</button>
+      <button data-tab="project">Project</button>
+      <button data-tab="checks">Checks</button>
+    </nav>
+    <div id="tabBody"></div>
+  </aside>
+</main>
+<footer id="status">
+  <span id="hint"></span>
+  <span class="spacer"></span>
+  <span id="coord"></span>
+  <button id="tgGrid" class="tg" title="Snap to grid (G)">Grid</button>
+  <select id="gridSize" title="Grid / snap increment">
+    <option value="1">1"</option><option value="3">3"</option><option value="6" selected>6"</option><option value="12">1'</option>
+  </select>
+  <button id="tgObj" class="tg on" title="Snap to wall corners, faces, midpoints (Q)">Object snap</button>
+  <button id="tgOrtho" class="tg on" title="Keep lines horizontal/vertical (O). Hold Shift for the opposite.">Ortho</button>
+  <span id="zoomLbl"></span>
+</footer>
+<div id="modal" hidden></div>
+<div id="printRoot"></div>
+<input id="fileIn" type="file" hidden>
+<script src="core.js"></script>
+<script src="ui.js"></script>
+</body>
+</html>
