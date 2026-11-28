@@ -287,6 +287,71 @@ function wallPoly(w, extA, extB) {
   const bx = w.b[0] + (extB ? u[0] * h : 0), by = w.b[1] + (extB ? u[1] * h : 0);
   return [[ax + n[0] * h, ay + n[1] * h], [bx + n[0] * h, by + n[1] * h], [bx - n[0] * h, by - n[1] * h], [ax - n[0] * h, ay - n[1] * h]];
 }
+/* Joined wall outlines. Walls whose endpoints meet (within JOIN_TOL) are mitred: each pair of neighbouring
+   walls around the joint (sorted by direction) shares one corner, the intersection of their facing faces.
+   A free end that stops on or inside another wall's body is trimmed to that wall's near face (T-junction).
+   Returns { polys: Map(wall -> [a+n, b+n, b-n, a-n]), corners: [[x,y],...] } - the corners are the visible
+   outline corners, used for snapping. */
+const JOIN_TOL = 1.5;
+function lineX(p1, u1, p2, u2) {
+  const c = u1[0] * u2[1] - u1[1] * u2[0]; if (Math.abs(c) < 1e-6) return null;
+  const s = ((p2[0] - p1[0]) * u2[1] - (p2[1] - p1[1]) * u2[0]) / c;
+  return [p1[0] + u1[0] * s, p1[1] + u1[1] * s];
+}
+function wallJoins(walls) {
+  const info = new Map(), corners = [];
+  walls.forEach(w => {
+    const L = dist(w.a, w.b) || 1e-9, u = [(w.b[0] - w.a[0]) / L, (w.b[1] - w.a[1]) / L];
+    info.set(w, { u, n: [-u[1], u[0]], h: w.t / 2, ends: {} });
+  });
+  // group endpoints into joints
+  const joints = [];
+  walls.forEach(w => ['a', 'b'].forEach(end => {
+    const p = w[end]; let J = joints.find(j => dist(j.p, p) < JOIN_TOL);
+    if (!J) { J = { p, list: [] }; joints.push(J); }
+    const I = info.get(w), u = end === 'a' ? I.u : [-I.u[0], -I.u[1]];     // direction pointing away from the joint
+    J.list.push({ w, end, p, u, n: [-u[1], u[0]], h: I.h, ang: Math.atan2(u[1], u[0]) });
+  }));
+  joints.forEach(J => {
+    const L = J.list;
+    if (L.length < 2) return;
+    L.sort((x, y) => x.ang - y.ang);
+    for (let i = 0; i < L.length; i++) {
+      const A = L[i], B = L[(i + 1) % L.length];
+      const pa = [A.p[0] + A.n[0] * A.h, A.p[1] + A.n[1] * A.h], pb = [B.p[0] - B.n[0] * B.h, B.p[1] - B.n[1] * B.h];
+      let c = lineX(pa, A.u, pb, B.u);
+      if (c && dist(c, J.p) > 4 * Math.max(A.h, B.h) + 1) c = null;       // very sharp angle: do not spike out
+      if (c) { A.plus = c; B.minus = c; if (L.length > 1 && dist(pa, pb) > 1e-6) corners.push(c); }
+      else { A.plus = A.plus || pa; B.minus = B.minus || pb; }
+    }
+    L.forEach(e => { info.get(e.w).ends[e.end] = e; });
+  });
+  // free ends that run into another wall's body: trim to its near face
+  walls.forEach(w => ['a', 'b'].forEach(end => {
+    const I = info.get(w); if (I.ends[end]) return;
+    const p = w[end], other = w[end === 'a' ? 'b' : 'a'], u = end === 'a' ? I.u : [-I.u[0], -I.u[1]], n = [-u[1], u[0]];
+    let e = null;
+    for (const v of walls) {
+      if (v === w) continue;
+      const V = info.get(v), pr = segProj(p, v.a, v.b);
+      if (pr.t <= 0 || pr.t >= 1 || pr.d > V.h + 0.5) continue;
+      const side = ((other[0] - v.a[0]) * V.n[0] + (other[1] - v.a[1]) * V.n[1]) >= 0 ? 1 : -1;
+      const fp = [v.a[0] + V.n[0] * V.h * side, v.a[1] + V.n[1] * V.h * side];
+      const cp = lineX([p[0] + n[0] * I.h, p[1] + n[1] * I.h], u, fp, V.u), cm = lineX([p[0] - n[0] * I.h, p[1] - n[1] * I.h], u, fp, V.u);
+      if (cp && cm && dist(cp, p) < 4 * (I.h + V.h) + 1) { e = { plus: cp, minus: cm }; break; }
+    }
+    if (!e) e = { plus: [p[0] + n[0] * I.h, p[1] + n[1] * I.h], minus: [p[0] - n[0] * I.h, p[1] - n[1] * I.h] };
+    I.ends[end] = e; corners.push(e.plus, e.minus);
+  }));
+  const polys = new Map();
+  walls.forEach(w => {
+    const E = info.get(w).ends;
+    // at end a the away-direction is the wall's own direction, at end b it is reversed (so + and - swap)
+    polys.set(w, [E.a.plus, E.b.minus, E.b.plus, E.a.minus]);
+  });
+  const uniq = []; corners.forEach(c => { if (!uniq.some(q => dist(q, c) < 0.05)) uniq.push(c); });
+  return { polys, corners: uniq };
+}
 function dimGeom(it) {
   const x1 = it.p1[0], y1 = it.p1[1], x2 = it.p2[0], y2 = it.p2[1];
   const L = Math.hypot(x2 - x1, y2 - y1) || 1e-9, u = [(x2 - x1) / L, (y2 - y1) / L], n = [-u[1], u[0]], off = it.off || 0;
@@ -320,8 +385,8 @@ function itemBounds(it) {
   pts.forEach(p => { x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]); });
   return { x0, y0, x1, y1 };
 }
-function hitItem(it, p, tol) {
-  const sh = itemShape(it);
+function hitItem(it, p, tol, wallPolys) {
+  const sh = it.type === 'wall' && wallPolys && wallPolys.get(it) ? { poly: wallPolys.get(it) } : itemShape(it);
   if (sh.poly) {
     if (!sh.poly.length) return false;
     if (pointInPoly(p, sh.poly)) return true;
@@ -338,11 +403,12 @@ function hitItem(it, p, tol) {
 }
 const HIT_ORDER = ['text', 'dim', 'sym', 'door', 'window', 'wall', 'stair', 'box', 'line', 'room'];
 function hitTest(P, p, tol, canPick) {
+  const wp = wallJoins(P.items.filter(it => it.type === 'wall' && (!canPick || canPick(it)))).polys;
   for (const type of HIT_ORDER) {
     for (let i = P.items.length - 1; i >= 0; i--) {
       const it = P.items[i];
       if (it.type !== type || (canPick && !canPick(it))) continue;
-      if (hitItem(it, p, tol)) return it;
+      if (hitItem(it, p, tol, wp)) return it;
     }
   }
   return null;
@@ -356,16 +422,18 @@ function snapPoint(P, raw, o) {
   const consider = (pt, kind) => { const d = dist(raw, pt); if (d < bestD) { bestD = d; best = { p: [pt[0], pt[1]], kind }; } };
   if (o.objects !== false && !o.free) {
     let edge = null, edgeD = tol;
+    const usable = it => !((o.exclude && o.exclude.has(it.id)) || (o.canSnap && !o.canSnap(it)));
+    const WJ = wallJoins(P.items.filter(it => it.type === 'wall' && usable(it)));   // corners of the joined outline, not of each separate rectangle
+    if (!o.edgeOnly) WJ.corners.forEach(q => consider(q, 'corner'));
     for (const it of P.items) {
-      if ((o.exclude && o.exclude.has(it.id)) || (o.canSnap && !o.canSnap(it))) continue;
+      if (!usable(it)) continue;
       switch (it.type) {
         case 'wall': {
           if (!o.edgeOnly) {
             consider(it.a, 'end'); consider(it.b, 'end');
             consider([(it.a[0] + it.b[0]) / 2, (it.a[1] + it.b[1]) / 2], 'mid');
-            wallPoly(it, false, false).forEach(q => consider(q, 'corner'));
           }
-          const poly = wallPoly(it, false, false), L = dist(it.a, it.b) || 1e-9, nn = [-(it.b[1] - it.a[1]) / L, (it.b[0] - it.a[0]) / L];
+          const poly = WJ.polys.get(it), L = dist(it.a, it.b) || 1e-9, nn = [-(it.b[1] - it.a[1]) / L, (it.b[0] - it.a[0]) / L];
           for (const k of [0, 2]) {                 // the two long faces (ends are not faces)
             const pr = segProj(raw, poly[k], poly[k + 1]);
             if (pr.d < edgeD) { edgeD = pr.d; edge = { p: pr.q, kind: 'edge', nrm: k === 0 ? nn : [-nn[0], -nn[1]] }; }
@@ -412,11 +480,21 @@ function palette(o) {
   };
 }
 function pathPoly(c, pts) { c.beginPath(); c.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) c.lineTo(pts[i][0], pts[i][1]); c.closePath(); }
-function hatchPoly(c, pts, gap, lw, color) {
+/* One path for several polygons, all wound the same way so overlaps never cancel out. Filling or clipping
+   them as one shape avoids the faint anti-aliasing seam where two separately filled walls meet. */
+function pathPolys(c, list) {
+  c.beginPath();
+  list.forEach(pts => {
+    const q = polyArea(pts) < 0 ? pts.slice().reverse() : pts;
+    c.moveTo(q[0][0], q[0][1]); for (let i = 1; i < q.length; i++) c.lineTo(q[i][0], q[i][1]); c.closePath();
+  });
+}
+function hatchPoly(c, pts, gap, lw, color) {   // pts: one polygon, or an array of polygons hatched as one pattern
+  const list = Array.isArray(pts[0][0]) ? pts : [pts];
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-  pts.forEach(p => { x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]); });
+  list.forEach(l => l.forEach(p => { x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]); }));
   const W = x1 - x0, H = y1 - y0; gap = Math.max(gap, (W + H) / 1500, 0.3);
-  c.save(); pathPoly(c, pts); c.clip();
+  c.save(); pathPolys(c, list); c.clip();
   c.beginPath();
   for (let k = -H; k <= W; k += gap) { c.moveTo(x0 + k, y0); c.lineTo(x0 + k + H, y1); }
   c.lineWidth = lw; c.strokeStyle = color; c.lineCap = 'butt'; c.stroke(); c.restore();
@@ -455,22 +533,15 @@ function render(c, P, o) {
 
   // ---- walls
   const walls = items.filter(i => i.type === 'wall');
-  const ends = walls.map(w => [w.a, w.b]);
-  const polyOf = w => {
-    const k = walls.indexOf(w); let ea = false, eb = false;
-    for (let j = 0; j < walls.length; j++) {
-      if (j === k) continue;
-      if (dist(w.a, ends[j][0]) < 1.5 || dist(w.a, ends[j][1]) < 1.5) ea = true;
-      if (dist(w.b, ends[j][0]) < 1.5 || dist(w.b, ends[j][1]) < 1.5) eb = true;
-    }
-    return wallPoly(w, ea, eb);
-  };
   const solid = walls.filter(w => w.status !== 'demo' || ghost(w));
-  const polys = new Map(); walls.forEach(w => polys.set(w, polyOf(w)));
+  const polys = wallJoins(walls).polys;
   c.lineJoin = 'miter'; c.setLineDash([]);
   solid.forEach(w => { pathPoly(c, polys.get(w)); c.lineWidth = pw(1.5) * 2; c.strokeStyle = ghost(w) ? pal.ghostLine : (w.status === 'new' ? pal.newLine : pal.exLine); c.stroke(); });
-  solid.forEach(w => { pathPoly(c, polys.get(w)); c.fillStyle = ghost(w) ? pal.ghostFill : (w.status === 'new' ? pal.newFill : pal.exFill); c.fill(); });
-  solid.forEach(w => { if (w.status === 'new' && !ghost(w)) hatchPoly(c, polys.get(w), Math.max(K * 0.05, 2.2 / (o.z || 1)), pw(0.8), pal.hatch); });
+  const fills = new Map();   // fill style -> wall outlines, each group filled as one shape
+  solid.forEach(w => { const f = ghost(w) ? pal.ghostFill : (w.status === 'new' ? pal.newFill : pal.exFill); if (!fills.has(f)) fills.set(f, []); fills.get(f).push(polys.get(w)); });
+  fills.forEach((list, f) => { pathPolys(c, list); c.fillStyle = f; c.fill(); });
+  const hatched = solid.filter(w => w.status === 'new' && !ghost(w)).map(w => polys.get(w));
+  if (hatched.length) hatchPoly(c, hatched, Math.max(K * 0.05, 2.2 / (o.z || 1)), pw(0.8), pal.hatch);
   walls.filter(w => w.status === 'demo' && !ghost(w)).forEach(w => {
     const pl = polys.get(w);
     if (pal.demoFill) { pathPoly(c, pl); c.fillStyle = pal.demoFill; c.fill(); }
@@ -947,7 +1018,7 @@ function applyFurring(P, F) {
 Object.assign(PB, {
   fmtFtIn, parseLen, dist, segProj, pointInPoly, polyArea, polyCentroid, rotPt, rectPts, offsetChain,
   STATUS, LINE_TYPES, SYMBOLS, GROUPS, SHEETS, PAPERS, SCALES, itemCat, newProject, nextId, syncHosted, foundationLoop, furringWalls, applyFurring,
-  wallPoly, dimGeom, textBox, itemShape, itemBounds, hitItem, hitTest, snapPoint, render, drawText, textWidth, wrapLines,
+  wallPoly, wallJoins, dimGeom, textBox, itemShape, itemBounds, hitItem, hitTest, snapPoint, render, drawText, textWidth, wrapLines,
   renderSheet, planBounds, schedules, egressCheck, roomFinished, areaTotals, polyDist, palette, TAU, fmtArea, makeLegend
 });
 G.PB = PB;
