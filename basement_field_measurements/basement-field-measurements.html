@@ -39,7 +39,8 @@ td input.wide{width:210px;text-align:left}
 td input.notes{width:260px;text-align:left}
 td input.ends{width:52px;text-align:left}
 td select,.grid2 select{padding:3px;border:1px solid var(--line);border-radius:4px}
-td.calc{text-align:right;color:#444;min-width:56px}
+td.calc{text-align:right;color:#444;min-width:56px;padding-right:14px}
+th.num{text-align:right;padding-right:14px}
 .chip{display:inline-block;padding:1px 8px;border-radius:10px;font-size:12px;font-weight:600}
 .chip.ok{background:#dafbe1;color:var(--ok)}.chip.bad{background:#ffebe9;color:var(--bad)}.chip.warn{background:#fff8c5;color:var(--warn)}.chip.info{background:#eaeef2;color:#444}
 .hint{color:var(--mut);font-size:13px;margin:6px 0}
@@ -369,8 +370,11 @@ function buildSettings(){
 }
 
 /* ---------- Refresh computed cells + overlay ---------- */
+function alignHeads(){   // right-align the header of every column whose cells are right-aligned numbers
+  document.querySelectorAll("table").forEach(t=>{const r=t.querySelector("tbody tr"),hs=t.querySelectorAll("thead th");if(!r)return;[...r.children].forEach((td,i)=>{if(hs[i])hs[i].classList.toggle("num",td.classList.contains("calc"))})});
+}
 function refresh(){
-  IS=insStats();
+  IS=insStats();alignHeads();
   S.features.forEach((f,i)=>{const r=refs.feat[i];if(!r)return;const c=calc(f);const cx=conc(f);r.ccx.textContent=fmt(cx[0],2);r.ccy.textContent=fmt(cx[1],2);r.ea.textContent=fmt(c.ea);r.eb.textContent=fmt(c.eb);setChip(r.chip,c.st);r.tr.classList.toggle('placing',placing===i);r.pin.classList.toggle('on',placing===i)});
   S.walls.forEach((w,i)=>{const r=refs.wall[i];if(!r)return;const wc=wallConc(w);r.cc.textContent=wc==null?'':fmt(wc,2);if(w.plan!=null&&wc!=null){const d=wc-w.plan;r.d.textContent=fmt(d);setChip(r.chip,Math.abs(d)>S.set.planTol?'Differs from plan':'OK')}else{r.d.textContent='';setChip(r.chip,'')}});
   S.heights.forEach((h,i)=>{const r=refs.hgt[i];if(!r)return;const m=hmin(h.item);r.m.textContent=m==null?'':String(m);setChip(r.chip,(h.h!=null&&m!=null)?(h.h<m?'Too low – check':'OK'):'')});
