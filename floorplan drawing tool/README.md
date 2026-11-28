@@ -23,6 +23,24 @@ Requires Windows PowerShell 5.1+ and a modern browser. No installs, no internet.
 
 Items have a status of *existing*, *new* or *demo*, which controls line style on the sheets. Doors and windows attach to walls and move with them.
 
+## Three views: Measure, Draw, Materials
+
+The header switches between three views. All three save into the same project file in `projects/`.
+
+1. **Measure** is the field-measurement tool (it used to be the separate `basement_field_measurements` page). Tape the walls, features, heights and insulation there. When you are done, **Update drawing from measurements** rebuilds the drawing from the measured numbers:
+   - foundation walls from the measured concrete lengths (unmeasured walls keep the plan estimate; the north wall sections are checked against the overall width)
+   - furnace, water heater, column, panel, radon pipe and windows moved to their measured spots (stairs: run and width only)
+   - default ceiling height = lowest measured ceiling minus 1/2" for drywall
+   - furring depth = measured insulation + 3 1/2" stud + 1/2" drywall, and the furring walls redrawn
+   - the background picture lined up with the Measure view calibration
+
+   Room outlines are not moved; check them against the new walls. Ctrl+Z undoes the whole update.
+   `app/field.html` still works on its own (open the file directly, e.g. on a phone); then it stores data in that browser and you move it with Export JSON / Import JSON.
+2. **Draw** is the plan editor described above.
+3. **Materials** takes off quantities from the drawing (wall runs, drywall faces, ceilings, soffits, doors, windows, devices) and turns them into a shopping list: floating-wall framing (Douglas County's 3" expansion void), insulation (existing blanket, batts, rigid foam, rim joists, sound batts), drywall and finishing, doors and trim, paint, electrical, plumbing fixtures, HVAC and site protection. Every line says how it was figured. The rigid-foam calculator lays boards out wall by wall (vertical or horizontal), reuses offcuts, counts seam and corner tape, and checks the assembly against the county's R-15 ci / R-19 / R-13 + R-5 ci options. Enter your supplier's prices to get a total; download CSV or print a checklist.
+
+   The list is an estimate to shop from, not a guarantee: confirm counts on site, and let your electrician and plumber spec their own rough-in.
+
 ## Example layouts
 
 File menu > "Example layout 1-7" loads seven finished-basement options (bedroom, two-bedroom, primary suite, no-bedroom, open great room, bath by the water heater, phase-1 no-plumbing). They are for discussion only, not for submittal.
@@ -43,5 +61,5 @@ Habitable room size (70 SF, 7' minimum), bathroom clearances, panelboard workspa
 ## Files
 
 - `Start-BasementPlanner.cmd`, `server.ps1`: launcher and local server
-- `app/`: the web app (`index.html`, `core.js` model and renderer, `ui.js` interface, `default-project.json` starter, `layouts/` examples)
+- `app/`: the web app (`index.html`, `core.js` model and renderer, `ui.js` interface, `field.html` Measure view, `fieldlayout.js` measurements-to-drawing, `materials.js` material calculator, `default-project.json` starter, `layouts/` examples)
 - `projects/`: your saved projects (created on first save; back this folder up)

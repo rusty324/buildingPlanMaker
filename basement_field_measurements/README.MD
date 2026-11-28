@@ -1,3 +1,6 @@
+> **Moved.** This tool is now the **Measure** view of the Basement Planner (`floorplan drawing tool/BasementPlanner`), where its data is saved in the project and can update the drawing.
+> To bring your entries across: open this page, click **Export JSON**, then in the Basement Planner go to Measure and click **Import JSON**. This copy is kept only so you can export; delete this folder once you have.
+
 # Basement Field Measurements
 
 Tools for recording field measurements of the existing basement and turning them into numbers for the county permit floor plan.

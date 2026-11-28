@@ -38,7 +38,7 @@ const S = {
   mouse: { sx: 0, sy: 0, w: [0, 0], snap: null },
   draft: null, drag: null, spaceDown: false, clip: null, pasteN: 0,
   o: { wallT: 4.5, just: 'C', doorW: 32, doorKind: 'swing', doorFlipSide: false, doorFlipHinge: false, winW: 36, winH: 48, sill: 44, egress: false, ltype: 'beam', textH: 0.13, boxLabel: '', stairW: 36, tread: 10 },
-  hist: [], hi: -1, dirty: false, saveTimer: 0, tab: 'props', bgOpacity: 0.45
+  hist: [], hi: -1, dirty: false, saveTimer: 0, tab: 'props', bgOpacity: 0.45, view: 'draw'
 };
 const cv = $('#cv'), ctx = cv.getContext('2d');
 let dpr = 1, raf = 0;
@@ -154,6 +154,45 @@ function setProject(P, file) {
   if (P.bg && P.bg.src) { S.bgOpacity = P.bg.opacity == null ? 0.45 : P.bg.opacity; loadBgImage(P.bg.src); }
   S.hist = []; S.hi = -1; S.hist.push(snapshot()); S.hi = 0; S.dirty = false;
   setTool('select'); fitView(); renderPanel(); updateBanner(); updateUndoButtons(); syncTitle(); requestDraw();
+  const fw = $('#fieldFrame').contentWindow; if (fw && fw.FM) fw.FM.reload();   // Measure view shows this project's field data
+  if (S.view === 'materials' && window.PBMat) PBMat.render();
+}
+
+/* ================= views: Measure / Draw / Materials ================= */
+function setView(v) {
+  S.view = v; document.body.dataset.view = v;
+  $$('#viewSeg button').forEach(b => b.classList.toggle('on', b.dataset.view === v));
+  $('#measureView').hidden = v !== 'measure'; $('#materialsView').hidden = v !== 'materials';
+  if (v === 'measure') { const f = $('#fieldFrame'); if (!f.getAttribute('src')) f.src = 'field.html'; }
+  if (v === 'materials' && window.PBMat) PBMat.render();
+  if (v === 'draw') { resize(); requestDraw(); }
+}
+/* the Measure view (field.html in an iframe) reads and writes its data here, so it is saved in the project */
+const fieldBridge = {
+  get: () => S.P && S.P.field ? clone(S.P.field) : null,
+  set(data, calc, quiet) { if (!S.P) return; S.P.field = data; S.P.fieldCalc = calc; if (!quiet) markDirty(); }
+};
+function applyFieldDialog() {
+  const calc = S.P.fieldCalc;
+  if (!calc) { toast('Open the Measure view and enter some measurements first.'); return; }
+  const prev = PB.fieldToLayout(clone(S.P), calc, { walls: true, features: true, ceiling: true, furring: true, image: true });
+  const body = h('div', null,
+    h('p', { class: 'note' }, 'Uses the measured (concrete-corrected) numbers. Anything not measured yet keeps the plan estimate. Undo (Ctrl+Z) reverses the whole update.'),
+    h('ul', { class: 'plain' }, prev.summary.map(t => h('li', null, t))),
+    prev.warnings.length ? h('div', { class: 'note', style: 'color:#8a1c12' }, prev.warnings.map(t => h('div', null, '⚠ ' + t))) : null);
+  const opts = {};
+  [['walls', 'Rebuild the foundation walls from the measured lengths'], ['features', 'Move the furnace, water heater, column, panel, radon pipe and windows to their measured spots'],
+   ['ceiling', 'Set the default ceiling height from the lowest measured ceiling'], ['furring', 'Set the furring depth (insulation + 3 1/2" stud + 1/2" drywall) and redraw furring walls'],
+   ['image', 'Line the background picture up with the Measure view calibration']].forEach(([k, t]) => {
+    const c = h('input', { type: 'checkbox', checked: true }); opts[k] = c; body.append(h('div', { class: 'layerrow' }, c, h('span', null, t)));
+  });
+  modal('Update drawing from measurements', body, [{ label: 'Cancel' }, { label: 'Update drawing', primary: true, fn: () => {
+    const o = {}; for (const k in opts) o[k] = opts[k].checked;
+    const r = PB.fieldToLayout(S.P, calc, o);
+    if (r.bgImg && S.P.bg) Object.assign(S.P.bg, r.bgImg);
+    S.sel.clear(); commit(); setView('draw'); fitView(); renderPanel(); updateBanner(); requestDraw();
+    toast('Drawing updated: ' + (r.done.join(', ') || 'nothing changed') + '. Check room outlines against the new walls.', 6000);
+  } }], { wide: true });
 }
 function fileName() {
   const n = String(S.P.meta.name || '').replace(/[^A-Za-z0-9 _\-.]/g, '').trim().replace(/^[^A-Za-z0-9]+/, '').slice(0, 58).trim();
@@ -855,6 +894,7 @@ function typedLength(len) {
 function onKey(e) {
   const tag = e.target.tagName, typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
   if (!$('#modal').hidden) { if (e.key === 'Escape') closeModal(true); return; }
+  if (S.view !== 'draw') { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); saveNow(); } return; }   // drawing shortcuts only in the Draw view
   if (typing) { if (e.key === 'Escape') e.target.blur(); return; }
   const k = e.key, K = k.length === 1 ? k.toLowerCase() : k, ctrl = e.ctrlKey || e.metaKey;
   if (k === ' ') { S.spaceDown = true; e.preventDefault(); return; }
@@ -1010,7 +1050,7 @@ const LAYER_ROWS = [['existing', 'Existing'], ['new', 'New'], ['demo', 'Demoliti
 function panelLayers(b) {
   const cb = (k, txt) => h('div', { class: 'layerrow' }, h('input', { type: 'checkbox', checked: S.vis[k], onchange: e => { S.vis[k] = e.target.checked; requestDraw(); } }), h('label', null, txt));
   b.append(h('div', { class: 'sec', style: 'margin-top:0' }, 'Show / hide'), h('div', { class: 'note' }, 'Hidden items are not drawn on screen and cannot be selected. (Printing always uses the sheet rules, not these checkboxes.)'),
-    LAYER_ROWS.map(r => r ? cb(r[0], r[1]) : h('hr')), cb('bg', 'Background floor plan image'));
+    ...LAYER_ROWS.map(r => r ? cb(r[0], r[1]) : h('hr')), cb('bg', 'Background floor plan image'));   // spread: Element.append would stringify an array
   if (S.P.bg) b.append(fld('Image opacity', h('input', { type: 'range', min: 5, max: 100, value: Math.round(S.bgOpacity * 100), oninput: e => { S.bgOpacity = e.target.value / 100; S.P.bg.opacity = S.bgOpacity; requestDraw(); }, onchange: () => commit() })));
   b.append(h('div', { class: 'sec' }, 'Quick views'), h('div', { class: 'row' },
     btn('Everything', () => view({})), btn('Existing only', () => view({ new: false })), btn('Proposed', () => view({ demo: false })), btn('Electrical', () => view({ plumb: false, mech: false, dim: false })), btn('Plumbing / HVAC', () => view({ elec: false, dim: false }))));
@@ -1158,6 +1198,7 @@ window.addEventListener('afterprint', () => { $('#printRoot').innerHTML = ''; })
 function helpDialog() {
   const row = (k, t) => h('tr', null, h('td', { style: 'padding:2px 10px 2px 0;white-space:nowrap' }, h('kbd', null, k)), h('td', null, t));
   modal('How this works', h('div', null,
+    h('p', null, h('b', null, 'Three views (top left): '), '1 Measure = tape the existing basement, then "Update drawing from measurements". 2 Draw = this plan editor. 3 Materials = shopping list taken off the drawing, with a rigid-foam calculator.'),
     h('h3', null, 'The workflow that fits a permit set'),
     h('ol', { class: 'plain' },
       h('li', null, h('b', null, 'Calibrate. '), 'Press K, click both ends of something you can tape-measure (e.g. the long interior wall), type the real length. Until you do, the scale is only an estimate.'),
@@ -1193,6 +1234,7 @@ function bind() {
   $$('#tabs button').forEach(b => b.onclick = () => setTab(b.dataset.tab));
   $('#btnUndo').onclick = undo; $('#btnRedo').onclick = redo; $('#btnPrint').onclick = printDialog; $('#btnHelp').onclick = helpDialog;
   $('#zIn').onclick = () => zoomAt(cv.clientWidth / 2, cv.clientHeight / 2, 1.25); $('#zOut').onclick = () => zoomAt(cv.clientWidth / 2, cv.clientHeight / 2, 0.8); $('#zFit').onclick = fitView;
+  $$('#viewSeg button').forEach(b => b.onclick = () => setView(b.dataset.view)); $('#btnApplyField').onclick = applyFieldDialog;
   $('#tgGrid').onclick = () => toggleSnap('grid'); $('#tgObj').onclick = () => toggleSnap('obj'); $('#tgOrtho').onclick = () => toggleSnap('ortho');
   $('#gridSize').onchange = e => { S.snap.size = +e.target.value; requestDraw(); };
   const fm = $('#fileMenu'); $('#btnFile').onclick = e => { e.stopPropagation(); fm.hidden = !fm.hidden; }; document.addEventListener('click', () => { fm.hidden = true; });
@@ -1200,7 +1242,7 @@ function bind() {
   window.addEventListener('beforeunload', e => { if (S.dirty) { e.preventDefault(); e.returnValue = ''; } });   // dirty is cleared only by a successful disk save
 }
 async function init() {
-  buildTools(); buildLib(); bind(); syncSnapUI(); resize(); setTool('select');
+  buildTools(); buildLib(); bind(); syncSnapUI(); document.body.dataset.view = 'draw'; resize(); setTool('select');
   await API.ping();
   let loaded = false;
   if (API.ok) { try { const list = await API.list(); if (list.length) { setProject(await API.load(list[0].name), list[0].name); toast('Opened "' + list[0].name + '" (most recent). File > Open lists the others.', 4000); loaded = true; } } catch (e) { /* fall through */ } }
@@ -1210,6 +1252,6 @@ async function init() {
   let seen = false; try { seen = localStorage.getItem('pb.seenHelp'); } catch (e) { /* ignore */ }
   if (!seen) { try { localStorage.setItem('pb.seenHelp', '1'); } catch (e) { /* ignore */ } helpDialog(); }
 }
-window.PBApp = { S, API, setTool, commit, undo, redo, fitView, deleteSel, helpDialog, printDialog };
+window.PBApp = { S, API, setTool, commit, undo, redo, fitView, deleteSel, helpDialog, printDialog, setView, markDirty, toast, modal, h, fileName, field: fieldBridge };
 init();
 })();
