@@ -140,7 +140,7 @@ td[data-label=""]::before{display:none}
     </div>
 
     <div class="tab" id="t-room">
-      <div class="hint">Measure surface to surface. Insulated ends lists which wall sides the tape touched at each end (W, S, E, N; blank for framed or no-insulation ends); Concrete = Measured minus the thickness at those ends. Plan values are scaled from the listing image (about &plusmn;6 in).</div>
+      <div class="hint">Measure surface to surface. Insulated ends lists which wall sides the tape touched at each end (W, S, E, N; blank for framed or no-insulation ends); Concrete = Measured plus the thickness at those ends (the tape stops short of the concrete). Plan values are scaled from the listing image (about &plusmn;6 in).</div>
       <div class="scroll"><table id="wtable"></table></div>
       <p class="hint">Control point B X (in): <b id="ctrlB"></b> (uses the measured lobe south wall once entered)</p>
     </div>
@@ -180,7 +180,7 @@ td[data-label=""]::before{display:none}
         <dt>Error vs A / vs B</dt><dd>Taped distance minus the distance X and Y predict. Near 0 means they agree. A big number means one measurement is off.</dd>
         <dt>Check</dt><dd><b>Re-measure</b>: an error is over the tolerance. <b>Differs from plan</b>: X/Y is further than the plan tolerance from Plan X/Y. <b>OK</b>: cross-checks pass. <b>Entered</b>: X/Y filled in, no taped distances yet.</dd>
         <dt>Conc X, Conc Y</dt><dd>X and Y plus the insulation thickness on the west and south walls: the feature's position from the concrete corner. Used for the plan overlay and the plan check. The taped cross-checks stay in your original surface coordinates.</dd>
-        <dt>Insulated ends / Concrete</dt><dd>On Room walls: which wall sides the tape ended on. Concrete = Measured minus the thickness at each of those ends. The control point B X stays the raw surface measurement.</dd>
+        <dt>Insulated ends / Concrete</dt><dd>On Room walls: which wall sides the tape ended on. Concrete = Measured plus the thickness at each of those ends. The control point B X stays the raw surface measurement.</dd>
         <dt>Saving</dt><dd>Entries save automatically in this browser on this computer. Use Export JSON to back up or move to another machine; clearing browser data erases them.</dd>
       </dl>
     </div>
@@ -258,7 +258,7 @@ function insStats(){
 IS=insStats();
 const endsOf=w=>(w.ends||'').toUpperCase().split(/[^A-Z]+/).filter(Boolean);
 const wallCorr=w=>endsOf(w).reduce((a,e)=>a+(IS[e]?IS[e].used:0),0);
-const wallConc=w=>w.meas==null?null:w.meas-wallCorr(w);
+const wallConc=w=>w.meas==null?null:w.meas+wallCorr(w);   // tape stops on the insulation, so concrete-to-concrete is longer
 const conc=f=>f.x==null||f.y==null?[null,null]:S.ins.datum==='concrete'?[f.x,f.y]:[f.x+IS.W.used,f.y+IS.S.used];
 const ctrlBX=()=>{const w=S.walls[1];return w.meas!=null?w.meas:w.plan};
 function calc(f){

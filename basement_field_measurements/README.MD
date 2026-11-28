@@ -18,7 +18,7 @@ Double-click the .cmd (or the .html). Entries save automatically in that browser
 Tabs:
 
 - **Features**: X/Y of each existing item (column, furnace, water heater, panel, windows, stairs) in inches from corner A, the SW interior corner of the left lobe. X runs east, Y runs north. Optional taped distances from A and B give a cross-check; the Check column flags re-measures and gross differences from the plan.
-- **Room walls**: perimeter wall lengths, measured vs the plan estimate. "Insulated ends" says which wall sides the tape ended on, and Concrete = Measured minus the insulation thickness at those ends.
+- **Room walls**: perimeter wall lengths, measured vs the plan estimate. "Insulated ends" says which wall sides the tape ended on, and Concrete = Measured plus the insulation thickness at those ends (the tape stops on the insulation, short of the concrete).
 - **Heights**: ceiling, beam, duct and stair headroom, checked against the Douglas County minimums.
 - **Insulation**: probe log (thickness found at bare concrete, per wall side W/S/E/N). Averages feed the Concrete columns. A datum setting says whether corner A was set on the insulation surface or the concrete.
 - **Settings**: tolerances, county minimums, and plan calibration (pixel origin and inches per pixel).
