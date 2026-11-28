@@ -154,12 +154,10 @@ td[data-label=""]::before{display:none}
 
     <div class="tab" id="t-ins">
       <div class="hint">Everything you tape is to the surface of the wall insulation. Probe through it to bare concrete in a few places per wall; the average thickness is then added back to give concrete-to-concrete values.</div>
-      <h2>Probe log</h2>
-      <div class="scroll"><table id="ptable"></table></div>
-      <p><button id="addP">Add probe</button></p>
-      <h2 style="margin-top:14px">Thickness used per wall side</h2>
+      <h2>Probe readings per wall side</h2>
+      <div class="hint">Type every thickness you probed on that side, separated by commas, in inches: <code>3.25, 3.5, 3 3/8</code>. Decimals and fractions both work. "Where probed" is an optional note for yourself; it is only exported, not used in any calculation.</div>
       <div class="scroll"><table id="itable"></table></div>
-      <div class="hint">A side with no probes borrows the average of all probes and shows Estimated. Spread above the cross-check tolerance means the blanket varies; probe more spots or use the pressed-board reading.</div>
+      <div class="hint">A side with no readings borrows the average of all readings and shows Estimated. Spread above the cross-check tolerance means the blanket varies; probe more spots or use the pressed-board reading.</div>
       <div class="grid2" style="margin-top:8px"><label>Corner A datum</label><select id="datum"><option value="surface">Insulation surface</option><option value="concrete">Concrete face</option></select><span style="color:#666">Where you set corner A and measured X/Y from. Surface adds the W and S thickness to get Conc X/Y.</span></div>
     </div>
 
@@ -235,7 +233,7 @@ const DEF={
   {loc:'',item:'',h:null,notes:''},
   {loc:'',item:'',h:null,notes:''}
  ],
- ins:{datum:'surface',probes:[{side:'W',loc:'',t:null},{side:'W',loc:'',t:null},{side:'S',loc:'',t:null},{side:'S',loc:'',t:null},{side:'E',loc:'',t:null},{side:'E',loc:'',t:null},{side:'N',loc:'',t:null},{side:'N',loc:'',t:null}]},
+ ins:{datum:'surface',read:{W:'',S:'',E:'',N:''},where:{W:'',S:'',E:'',N:''}},
  corners:[['A',0,0],['B',188.8,0],['C',188.8,95.2],['D',133.8,95.2],['E',133.8,145.4],['F',226.9,145.4],['G',226.9,100.8],['H',422.6,100.8],['I',422.6,313.2],['J',199.1,313.2],['K',199.1,292.6],['L',0,292.6]]
 };
 const ITEMS=['','Ceiling','Beam','Duct','Pipe','Other','Stair headroom','Bath/laundry ceiling'];
@@ -243,17 +241,31 @@ const clone=o=>JSON.parse(JSON.stringify(o));
 const num=v=>{if(v==null)return null;v=String(v).trim();if(v==='')return null;const n=Number(v);return isFinite(n)?n:null};
 const fmt=(v,d=3)=>v==null?'':String(Math.round(v*Math.pow(10,d))/Math.pow(10,d));
 let S=load();
-function migrate(j){j.corners=j.corners||clone(DEF.corners);j.ins=j.ins||clone(DEF.ins);j.ins.probes=j.ins.probes||[];j.ins.datum=j.ins.datum||'surface';j.walls.forEach((w,i)=>{if(w.ends===undefined){const d=DEF.walls.find(x=>x.name===w.name);w.ends=d?d.ends:''}});return j}
+function migrate(j){j.corners=j.corners||clone(DEF.corners);j.ins=j.ins||clone(DEF.ins);if(!j.ins.read){const r={W:'',S:'',E:'',N:''},wh={W:'',S:'',E:'',N:''};(j.ins.probes||[]).forEach(p=>{if(!(p.side in r))return;if(p.t!=null)r[p.side]+=(r[p.side]?', ':'')+p.t;if(p.loc)wh[p.side]+=(wh[p.side]?'; ':'')+p.loc});j.ins.read=r;j.ins.where=j.ins.where||wh}delete j.ins.probes;j.ins.where=j.ins.where||{W:'',S:'',E:'',N:''};j.ins.datum=j.ins.datum||'surface';j.walls.forEach((w,i)=>{if(w.ends===undefined){const d=DEF.walls.find(x=>x.name===w.name);w.ends=d?d.ends:''}});return j}
 function load(){try{const j=JSON.parse(localStorage.getItem(KEY)||'null');if(j&&j.features&&j.walls&&j.heights&&j.set)return migrate(j)}catch(e){}return clone(DEF)}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 
 /* ---------- calculations ---------- */
 const SIDES=[['W','W \u2013 left wall'],['S','S \u2013 south walls'],['E','E \u2013 east wall'],['N','N \u2013 north walls (incl. jog)']];
 let IS={};
+/* "3.25, 3.5; 3 3/8" -> {vals:[3.25,3.5,3.375], bad:[]}. Commas or semicolons separate readings. */
+function parseReadings(txt){
+  const vals=[],bad=[];
+  String(txt||'').split(/[,;]+/).map(x=>x.trim().replace(/\s*(\"|in)$/,'')).filter(Boolean).forEach(t=>{
+    let m;
+    if(/^\d*\.?\d+$/.test(t))vals.push(parseFloat(t));
+    else if((m=t.match(/^(\d+)\s+(\d+)\s*\/\s*(\d+)$/))&&+m[3])vals.push(+m[1]+m[2]/m[3]);
+    else if((m=t.match(/^(\d+)\s*\/\s*(\d+)$/))&&+m[2])vals.push(m[1]/m[2]);
+    else bad.push(t);
+  });
+  return{vals,bad};
+}
 function insStats(){
-  const pr=S.ins.probes.filter(p=>p.t!=null),mean=a=>a.reduce((x,y)=>x+y,0)/a.length,avgAll=pr.length?mean(pr.map(p=>p.t)):null,o={};
-  SIDES.forEach(([k])=>{const v=pr.filter(p=>p.side===k).map(p=>p.t),avg=v.length?mean(v):null;
-    o[k]={n:v.length,avg,spread:v.length>1?Math.max(...v)-Math.min(...v):null,used:avg!=null?avg:(avgAll!=null?avgAll:0),src:avg!=null?'own':(avgAll!=null?'all':'none')}});
+  const mean=a=>a.reduce((x,y)=>x+y,0)/a.length,P={};
+  SIDES.forEach(([k])=>{P[k]=parseReadings(S.ins.read[k])});
+  const all=[].concat(...SIDES.map(([k])=>P[k].vals)),avgAll=all.length?mean(all):null,o={};
+  SIDES.forEach(([k])=>{const v=P[k].vals,avg=v.length?mean(v):null;
+    o[k]={n:v.length,avg,bad:P[k].bad,spread:v.length>1?Math.max(...v)-Math.min(...v):null,used:avg!=null?avg:(avgAll!=null?avgAll:0),src:avg!=null?'own':(avgAll!=null?'all':'none')}});
   return o;
 }
 IS=insStats();
@@ -276,7 +288,7 @@ function calc(f){
   }
   return{ea,eb,st};
 }
-const chipClass=s=>s==='OK'?'ok':(s==='Re-measure'||s.startsWith('Too low'))?'bad':(s==='Differs from plan'||s==='Estimated'||s.startsWith('Varies'))?'warn':'info';
+const chipClass=s=>s==='OK'?'ok':(s==='Re-measure'||s.startsWith('Too low')||s.startsWith("Can't read"))?'bad':(s==='Differs from plan'||s==='Estimated'||s.startsWith('Varies'))?'warn':'info';
 function setChip(el,s){el.textContent=s;el.className='chip '+(s?chipClass(s):'');el.style.display=s?'':'none'}
 function hmin(item){if(!item)return null;if(item==='Ceiling')return S.set.minCeil;if(item==='Stair headroom')return S.set.minStair;if(item==='Bath/laundry ceiling')return S.set.minBath;return S.set.minBeam}
 const toPx=(x,y)=>[S.set.ox+x/S.set.ipp,S.set.oy-y/S.set.ipp];
@@ -344,20 +356,13 @@ function buildHeights(){
 function buildIns(){
   const ds=document.getElementById('datum');ds.value=S.ins.datum;ds.onchange=()=>{S.ins.datum=ds.value;save();refresh()};
   const t=document.getElementById('itable');t.innerHTML='';refs.ins={};
-  t.append(el('thead',{},el('tr',{},...['Wall side','Probes','Average (in)','Spread (in)','Used (in)','Status'].map(h=>el('th',{text:h})))));
+  t.append(el('thead',{},el('tr',{},...['Wall side','Readings (in), comma separated','Probes','Average (in)','Spread (in)','Used (in)','Status','Where probed (optional)'].map(h=>el('th',{text:h})))));
   const tb=el('tbody');
   SIDES.forEach(([k,l])=>{const n=cell('Probes','calc'),a=cell('Average (in)','calc'),sp=cell('Spread (in)','calc'),u=cell('Used (in)','calc'),chip=el('span',{class:'chip'});
-    tb.append(el('tr',{},cell('','full wname',document.createTextNode(l)),n,a,sp,u,cell('Status','',chip)));refs.ins[k]={n,a,sp,u,chip}});
+    const rd=txtIn(S.ins.read,k,'wide');rd.placeholder='e.g. 3.25, 3.5, 3 3/8';rd.setAttribute('inputmode','text');
+    const wh=txtIn(S.ins.where,k,'notes');wh.placeholder='e.g. 2 ft from SW corner; by window';
+    tb.append(el('tr',{},cell('','full wname',document.createTextNode(l)),cell('Readings (in)','full',rd),n,a,sp,u,cell('Status','',chip),cell('Where probed','full',wh)));refs.ins[k]={n,a,sp,u,chip}});
   t.append(tb);
-  const p=document.getElementById('ptable');p.innerHTML='';
-  p.append(el('thead',{},el('tr',{},...['Wall side','Thickness (in)','Where probed',''].map(h=>el('th',{text:h})))));
-  const pb=el('tbody');
-  S.ins.probes.forEach((r,i)=>{
-    const sel=el('select',{});SIDES.forEach(([k,l])=>sel.append(el('option',{value:k,text:l})));sel.value=r.side;sel.addEventListener('change',()=>{r.side=sel.value;save();refresh()});
-    const del=el('button',{class:'x',onclick:()=>{S.ins.probes.splice(i,1);save();buildIns();refresh()}},'\u2715 Remove');
-    pb.append(el('tr',{},cell('Wall side','',sel),cell('Thickness (in)','',numIn(r,'t')),cell('Where probed','full',txtIn(r,'loc','wide')),cell('','full del',del)));
-  });
-  p.append(pb);
 }
 /* ---------- Settings ---------- */
 function buildSettings(){
@@ -379,7 +384,7 @@ function refresh(){
   S.walls.forEach((w,i)=>{const r=refs.wall[i];if(!r)return;const wc=wallConc(w);r.cc.textContent=wc==null?'':fmt(wc,2);if(w.plan!=null&&wc!=null){const d=wc-w.plan;r.d.textContent=fmt(d);setChip(r.chip,Math.abs(d)>S.set.planTol?'Differs from plan':'OK')}else{r.d.textContent='';setChip(r.chip,'')}});
   S.heights.forEach((h,i)=>{const r=refs.hgt[i];if(!r)return;const m=hmin(h.item);r.m.textContent=m==null?'':String(m);setChip(r.chip,(h.h!=null&&m!=null)?(h.h<m?'Too low – check':'OK'):'')});
   SIDES.forEach(([k])=>{const r=refs.ins&&refs.ins[k];if(!r)return;const s=IS[k];r.n.textContent=s.n;r.a.textContent=s.avg==null?'':fmt(s.avg,2);r.sp.textContent=s.spread==null?'':fmt(s.spread,2);r.u.textContent=fmt(s.used,2);
-    setChip(r.chip,s.src==='none'?'No probes':s.src==='all'?'Estimated':(s.spread!=null&&s.spread>S.set.tol)?'Varies \u2013 add probes':'OK')});
+    setChip(r.chip,s.bad.length?"Can't read: "+s.bad.join(', '):s.src==='none'?'No probes':s.src==='all'?'Estimated':(s.spread!=null&&s.spread>S.set.tol)?'Varies \u2013 add probes':'OK')});
   document.getElementById('ctrlB').textContent=fmt(ctrlBX());
   drawOverlay();
 }
@@ -445,7 +450,6 @@ document.getElementById('tabs').addEventListener('click',e=>{const b=e.target.cl
 document.getElementById('mnav').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setTab(b.dataset.t)});
 setTab('features');
 document.getElementById('addFeat').onclick=()=>{S.features.push({name:'New feature',x:null,y:null,size:null,px:null,py:null,ta:null,tb:null,notes:''});save();buildFeatures();refresh()};
-document.getElementById('addP').onclick=()=>{S.ins.probes.push({side:'W',loc:'',t:null});save();buildIns();refresh()};
 document.getElementById('addH').onclick=()=>{S.heights.push({loc:'',item:'',h:null,notes:''});save();buildHeights();refresh()};
 document.getElementById('calReset').onclick=()=>{Object.assign(S.set,DEFCAL);save();buildSettings();refresh()};
 function download(name,type,text){const a=el('a',{href:URL.createObjectURL(new Blob([text],{type})),download:name});document.body.append(a);a.click();a.remove()}
@@ -457,9 +461,8 @@ document.getElementById('btnCsv').onclick=()=>{
   S.features.forEach(f=>{const c=calc(f);const cx=conc(f);rows.push([f.name,f.x,f.y,f.size,fmt(cx[0],2),fmt(cx[1],2),c.st,f.px,f.py,f.ta,f.tb,fmt(c.ea),fmt(c.eb),f.notes])});
   rows.push([]);rows.push(['Wall','Plan est. (in)','Measured (in)','Insulated ends','Concrete (in)','Difference']);
   S.walls.forEach(w=>{const wc=wallConc(w);rows.push([w.name,w.plan,w.meas,w.ends,wc==null?'':fmt(wc,2),w.plan!=null&&wc!=null?fmt(wc-w.plan):''])});
-  rows.push([]);rows.push(['Insulation side','Where probed','Thickness (in)']);
-  S.ins.probes.forEach(r=>rows.push([r.side,r.loc,r.t]));
-  SIDES.forEach(([k])=>rows.push(['Used '+k,'',fmt(IS[k].used,2)]));
+  rows.push([]);rows.push(['Insulation side','Readings (in)','Probes','Used (in)','Where probed']);
+  SIDES.forEach(([k])=>rows.push([k,parseReadings(S.ins.read[k]).vals.join('; '),IS[k].n,fmt(IS[k].used,2),S.ins.where[k]]));
   rows.push([]);rows.push(['Location','Item','Clear height (in)','Min (in)']);
   S.heights.forEach(h=>rows.push([h.loc,h.item,h.h,hmin(h.item)]));
   download('basement-measurements-'+stamp()+'.csv','text/csv',rows.map(r=>r.map(q).join(',')).join('\r\n'));
