@@ -1010,7 +1010,7 @@ const LAYER_ROWS = [['existing', 'Existing'], ['new', 'New'], ['demo', 'Demoliti
 function panelLayers(b) {
   const cb = (k, txt) => h('div', { class: 'layerrow' }, h('input', { type: 'checkbox', checked: S.vis[k], onchange: e => { S.vis[k] = e.target.checked; requestDraw(); } }), h('label', null, txt));
   b.append(h('div', { class: 'sec', style: 'margin-top:0' }, 'Show / hide'), h('div', { class: 'note' }, 'Hidden items are not drawn on screen and cannot be selected. (Printing always uses the sheet rules, not these checkboxes.)'),
-    LAYER_ROWS.map(r => r ? cb(r[0], r[1]) : h('hr')), cb('bg', 'Background floor plan image'));
+    ...LAYER_ROWS.map(r => r ? cb(r[0], r[1]) : h('hr')), cb('bg', 'Background floor plan image'));   // spread: Element.append would stringify an array
   if (S.P.bg) b.append(fld('Image opacity', h('input', { type: 'range', min: 5, max: 100, value: Math.round(S.bgOpacity * 100), oninput: e => { S.bgOpacity = e.target.value / 100; S.P.bg.opacity = S.bgOpacity; requestDraw(); }, onchange: () => commit() })));
   b.append(h('div', { class: 'sec' }, 'Quick views'), h('div', { class: 'row' },
     btn('Everything', () => view({})), btn('Existing only', () => view({ new: false })), btn('Proposed', () => view({ demo: false })), btn('Electrical', () => view({ plumb: false, mech: false, dim: false })), btn('Plumbing / HVAC', () => view({ elec: false, dim: false }))));
