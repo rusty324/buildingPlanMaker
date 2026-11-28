@@ -156,15 +156,17 @@ function setProject(P, file) {
   setTool('select'); fitView(); renderPanel(); updateBanner(); updateUndoButtons(); syncTitle(); requestDraw();
   const fw = $('#fieldFrame').contentWindow; if (fw && fw.FM) fw.FM.reload();   // Measure view shows this project's field data
   if (S.view === 'materials' && window.PBMat) PBMat.render();
+  if (S.view === '3d' && window.PB3D) PB3D.rebuild();
 }
 
 /* ================= views: Measure / Draw / Materials ================= */
 function setView(v) {
   S.view = v; document.body.dataset.view = v;
   $$('#viewSeg button').forEach(b => b.classList.toggle('on', b.dataset.view === v));
-  $('#measureView').hidden = v !== 'measure'; $('#materialsView').hidden = v !== 'materials';
+  $('#measureView').hidden = v !== 'measure'; $('#materialsView').hidden = v !== 'materials'; $('#view3dView').hidden = v !== '3d';
   if (v === 'measure') { const f = $('#fieldFrame'); if (!f.getAttribute('src')) f.src = 'field.html'; }
   if (v === 'materials' && window.PBMat) PBMat.render();
+  if (v === '3d' && window.PB3D) PB3D.show();   // the module script sets PB3D when it loads, and shows itself if this view is already open
   if (v === 'draw') { resize(); requestDraw(); }
 }
 /* the Measure view (field.html in an iframe) reads and writes its data here, so it is saved in the project */
@@ -1202,7 +1204,7 @@ window.addEventListener('afterprint', () => { $('#printRoot').innerHTML = ''; })
 function helpDialog() {
   const row = (k, t) => h('tr', null, h('td', { style: 'padding:2px 10px 2px 0;white-space:nowrap' }, h('kbd', null, k)), h('td', null, t));
   modal('How this works', h('div', null,
-    h('p', null, h('b', null, 'Three views (top left): '), '1 Measure = tape the existing basement, then "Update drawing from measurements". 2 Draw = this plan editor. 3 Materials = shopping list taken off the drawing, with a rigid-foam calculator.'),
+    h('p', null, h('b', null, 'Three views (top left): '), '1 Measure = tape the existing basement, then "Update drawing from measurements". 2 Draw = this plan editor. 3 Materials = shopping list taken off the drawing, with a rigid-foam calculator. 3D view = orbit the model and check soffit headroom.'),
     h('h3', null, 'The workflow that fits a permit set'),
     h('ol', { class: 'plain' },
       h('li', null, h('b', null, 'Calibrate. '), 'Press K, click both ends of something you can tape-measure (e.g. the long interior wall), type the real length. Until you do, the scale is only an estimate.'),

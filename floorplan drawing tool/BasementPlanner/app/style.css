@@ -137,6 +137,9 @@ body:not([data-view="draw"]) .drawonly, body:not([data-view="draw"]) #banner { d
 .view { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .view[hidden] { display: none; }
 .viewbar { display: flex; gap: 12px; align-items: center; padding: 6px 12px; background: var(--panel); border-bottom: 1px solid var(--line); flex: none; flex-wrap: wrap; }
+#v3wrap { flex: 1; min-height: 0; position: relative; overflow: hidden; }
+#v3wrap canvas { display: block; }
+#v3bar .tip { color: var(--mute); }
 #fieldFrame { flex: 1; border: 0; width: 100%; min-height: 0; background: #fff; }
 #viewSeg button { font-weight: 600; }
 
