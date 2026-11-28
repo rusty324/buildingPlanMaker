@@ -1198,6 +1198,7 @@ window.addEventListener('afterprint', () => { $('#printRoot').innerHTML = ''; })
 function helpDialog() {
   const row = (k, t) => h('tr', null, h('td', { style: 'padding:2px 10px 2px 0;white-space:nowrap' }, h('kbd', null, k)), h('td', null, t));
   modal('How this works', h('div', null,
+    h('p', null, h('b', null, 'Three views (top left): '), '1 Measure = tape the existing basement, then "Update drawing from measurements". 2 Draw = this plan editor. 3 Materials = shopping list taken off the drawing, with a rigid-foam calculator.'),
     h('h3', null, 'The workflow that fits a permit set'),
     h('ol', { class: 'plain' },
       h('li', null, h('b', null, 'Calibrate. '), 'Press K, click both ends of something you can tape-measure (e.g. the long interior wall), type the real length. Until you do, the scale is only an estimate.'),
