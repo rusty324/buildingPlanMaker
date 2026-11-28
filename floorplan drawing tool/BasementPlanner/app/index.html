@@ -13,6 +13,7 @@
     <button data-view="measure">1 Measure</button>
     <button data-view="draw" class="on">2 Draw</button>
     <button data-view="materials">3 Materials</button>
+    <button data-view="3d" title="3D preview of the drawing: walls, openings, stairs, soffit headroom, fixtures">3D view</button>
   </div>
   <div class="menuwrap">
     <button id="btnFile" class="btn">File &#9662;</button>
@@ -60,6 +61,19 @@
   <iframe id="fieldFrame" title="Field measurements"></iframe>
 </section>
 <section id="materialsView" class="view" hidden></section>
+<section id="view3dView" class="view" hidden>
+  <div class="viewbar" id="v3bar">
+    <button id="v3bird" class="btn">Bird's eye</button>
+    <button id="v3eye" class="btn">Eye level</button>
+    <label><input type="checkbox" data-opt="dollhouse"> Cut walls at 4 ft</label>
+    <label><input type="checkbox" data-opt="fixtures"> Fixtures &amp; furniture</label>
+    <label><input type="checkbox" data-opt="labels"> Labels</label>
+    <label><input type="checkbox" data-opt="demo"> Walls to demolish</label>
+    <span id="v3info" class="tip"></span>
+    <span class="tip">Soffits, ducts and beams are labelled with their headroom; red = below the county's 6'-4" minimum.</span>
+  </div>
+  <div id="v3wrap"></div>
+</section>
 <main class="drawonly">
   <aside id="left">
     <div id="tools" class="toolgrid"></div>
@@ -108,6 +122,7 @@
 <script src="core.js"></script>
 <script src="fieldlayout.js"></script>
 <script src="materials.js"></script>
+<script type="module" src="view3d.js"></script>
 <script src="ui.js"></script>
 </body>
 </html>

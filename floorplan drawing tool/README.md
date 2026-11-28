@@ -41,6 +41,12 @@ The header switches between three views. All three save into the same project fi
 
    The list is an estimate to shop from, not a guarantee: confirm counts on site, and let your electrician and plumber spec their own rough-in.
 
+## 3D view
+
+**3D view** (header) builds a 3D model from the drawing each time you open it: walls at the framing height with door and window openings (glass in the windows), room floors and names, stairs, fixtures and furniture at typical heights, and soffits / ducts / beams hung at their drop. Each soffit, duct or beam is labelled with its headroom and turns red below the county's 6'-4" minimum; beam and duct heights come from the Measure view's Heights tab when measured. Buttons: Bird's eye, Eye level (stands in the largest finished room at 5'-4"), and "Cut walls at 4 ft" to look into rooms from above. Drag to orbit, right-drag to pan, wheel to zoom. It is a preview only; nothing in it is saved or printed.
+
+three.js r160 is bundled in `app/vendor` (MIT licence in `LICENSE-three.txt`), so it works offline. The 3D view needs the local server (it uses a JavaScript module, which browsers will not load from a plain file).
+
 ## Example layouts
 
 File menu > "Example layout 1-7" loads seven finished-basement options (bedroom, two-bedroom, primary suite, no-bedroom, open great room, bath by the water heater, phase-1 no-plumbing). They are for discussion only, not for submittal.
@@ -61,5 +67,5 @@ Habitable room size (70 SF, 7' minimum), bathroom clearances, panelboard workspa
 ## Files
 
 - `Start-BasementPlanner.cmd`, `server.ps1`: launcher and local server
-- `app/`: the web app (`index.html`, `core.js` model and renderer, `ui.js` interface, `field.html` Measure view, `fieldlayout.js` measurements-to-drawing, `materials.js` material calculator, `default-project.json` starter, `layouts/` examples)
+- `app/`: the web app (`index.html`, `core.js` model and renderer, `ui.js` interface, `field.html` Measure view, `fieldlayout.js` measurements-to-drawing, `materials.js` material calculator, `view3d.js` 3D view, `vendor/` three.js, `default-project.json` starter, `layouts/` examples)
 - `projects/`: your saved projects (created on first save; back this folder up)
