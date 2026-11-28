@@ -120,6 +120,7 @@ td[data-label=""]::before{display:none}
       <label>Image <input id="opac" type="range" min="0.2" max="1" step="0.05" value="0.8"></label>
       <label><input id="showOutline" type="checkbox" checked> Calibration outline</label>
       <label><input id="showLabels" type="checkbox" checked> Labels</label>
+      <label><input id="showWalls" type="checkbox" checked> Wall measurements</label>
     </div>
     <div id="msg">Tip: tap Pin on a feature, then tap the plan to set its Plan X/Y. Drag a blue ring to move it.</div>
   </section>
@@ -393,6 +394,44 @@ function refresh(){
 const NS='http://www.w3.org/2000/svg';
 const svg=document.getElementById('plan'),dyn=document.getElementById('dyn');
 function s(tag,attrs,text){const e=document.createElementNS(NS,tag);for(const k in attrs)e.setAttribute(k,attrs[k]);if(text!=null)e.textContent=text;return e}
+/* Which part of the A-L outline each Room walls row measures (by row name). A function returns explicit
+   [x,y] inch points for rows that are not one outline segment. */
+const WALL_SEG={
+  'Left wall (A up to NW corner)':['A','L'],
+  'Lobe south wall (A to B)':['A','B'],
+  'Lobe east wall (B up to stair box)':['B','C'],
+  'Stair box south face (underside)':['C','D'],
+  'Stair run, bottom step to top':['E','F'],
+  'North wall, left section':['L','K'],
+  'North jog (step toward top wall)':['K','J'],
+  'North wall, right section':['J','I'],
+  'East wall':['H','I'],
+  'South wall, right section':['G','H'],
+  'Overall width (left wall to east wall)':C=>{const y=(C.E[1]+C.K[1])/2;return[[C.L[0],y],[C.I[0],y]]}   // drawn across the room above the stair box
+};
+function ftIn(v){const t=Math.round(v*8),ft=Math.floor(t/96),r=t-ft*96,i=Math.floor(r/8),f=r%8;let fr='';if(f){const g=f%4===0?4:f%2===0?2:1;fr=' '+(f/g)+'/'+(8/g)}return ft+"'-"+i+fr+'"'}
+function inPoly(p,pts){let c=false;for(let i=0,j=pts.length-1;i<pts.length;j=i++){const a=pts[i],b=pts[j];if((a[1]>p[1])!==(b[1]>p[1])&&p[0]<(b[0]-a[0])*(p[1]-a[1])/(b[1]-a[1])+a[0])c=!c}return c}
+function drawWallValues(u){
+  const C={};S.corners.forEach(k=>{C[k[0]]=[k[1],k[2]]});
+  const poly=S.corners.map(k=>toPx(k[1],k[2])),col='#0b6b36';
+  S.walls.forEach(w=>{
+    if(w.meas==null)return;
+    const m=WALL_SEG[w.name];if(!m)return;
+    const ends=typeof m==='function'?m(C):[C[m[0]],C[m[1]]];if(!ends[0]||!ends[1])return;
+    const a=toPx(...ends[0]),b=toPx(...ends[1]),L=Math.hypot(b[0]-a[0],b[1]-a[1])||1;
+    const mid=[(a[0]+b[0])/2,(a[1]+b[1])/2];let n=[-(b[1]-a[1])/L,(b[0]-a[0])/L];
+    if(!inPoly([mid[0]+n[0]*4,mid[1]+n[1]*4],poly))n=[-n[0],-n[1]];          // put the label on the room side of the wall
+    if(typeof m==='function'){                                                 // dimension line for spans that are not a wall
+      dyn.append(s('line',{x1:a[0],y1:a[1],x2:b[0],y2:b[1],stroke:col,'stroke-width':1.6*u,'stroke-dasharray':(6*u)+' '+(4*u)}));
+      [a,b].forEach(p=>dyn.append(s('line',{x1:p[0]+n[0]*8*u,y1:p[1]+n[1]*8*u,x2:p[0]-n[0]*8*u,y2:p[1]-n[1]*8*u,stroke:col,'stroke-width':1.6*u})));
+      n=[0,-1];
+    }
+    let ang=Math.atan2(b[1]-a[1],b[0]-a[0])*180/Math.PI;if(ang>90)ang-=180;else if(ang<=-90)ang+=180;   // keep text upright
+    const off=16*u,x=mid[0]+n[0]*off,y=mid[1]+n[1]*off,t=ftIn(w.meas)+'  ('+fmt(w.meas,2)+')';
+    const el2=s('text',{x,y,class:'lbl','text-anchor':'middle','dominant-baseline':'middle',transform:'rotate('+ang+' '+x+' '+y+')',style:'fill:'+col+';font-size:'+(18*u)+'px;stroke-width:'+(4*u)+'px'},t);
+    el2.append(s('title',{},w.name+': measured '+fmt(w.meas,2)+' in'));dyn.append(el2);
+  });
+}
 function drawOverlay(){
   document.getElementById('bg').setAttribute('opacity',document.getElementById('opac').value);
   dyn.innerHTML='';
@@ -402,6 +441,7 @@ function drawOverlay(){
     dyn.append(s('polygon',{points:pts,fill:'none',stroke:'#d93025','stroke-width':2*u,'stroke-dasharray':(8*u)+' '+(6*u),opacity:.75}));
     [['A',-26,26],['B',8,26]].forEach(([l,dx,dy])=>{const c=S.corners.find(k=>k[0]===l);if(c){const p=toPx(c[1],c[2]);dyn.append(s('text',{x:p[0]+dx*u,y:p[1]+dy*u,class:'lbl',style:'fill:#d93025;font-size:'+(19*u)+'px;stroke-width:'+(5*u)+'px'},l))}});
   }
+  if(document.getElementById('showWalls').checked)drawWallValues(u);
   const labels=document.getElementById('showLabels').checked;
   S.features.forEach((f,i)=>{
     const hasP=f.px!=null&&f.py!=null,hasM=f.x!=null&&f.y!=null;
@@ -422,7 +462,7 @@ function drawOverlay(){
   });
 }
 window.addEventListener('resize',()=>drawOverlay());
-['opac','showOutline','showLabels'].forEach(id=>document.getElementById(id).addEventListener('input',drawOverlay));
+['opac','showOutline','showLabels','showWalls'].forEach(id=>document.getElementById(id).addEventListener('input',drawOverlay));
 
 /* drag + pin */
 let drag=null,placing=null;

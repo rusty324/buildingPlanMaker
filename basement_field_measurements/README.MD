@@ -24,7 +24,7 @@ Tabs:
 - **Settings**: tolerances, county minimums, and plan calibration (pixel origin and inches per pixel).
 - **Key**: what every column means.
 
-Floor plan overlay: blue rings are plan estimates, orange dots are your measurements (concrete-corrected), and a line joins each pair. Drag a ring to correct a plan estimate, or press Pin on a feature and click the plan. The dashed red outline shows the calibration. If it doesn't sit on the plan's walls, adjust Settings.
+Floor plan overlay: blue rings are plan estimates, orange dots are your measurements (concrete-corrected), and a line joins each pair. Measured Room walls lengths appear in green at the middle of their wall (ft-in, with inches in brackets); "Wall measurements" hides them. Drag a ring to correct a plan estimate, or press Pin on a feature and click the plan. The dashed red outline shows the calibration. If it doesn't sit on the plan's walls, adjust Settings.
 
 Buttons: **Export CSV** (for spreadsheets), **Export JSON** (full backup), **Import JSON** (restore or move to another computer), **Reset** (erases everything).
 
