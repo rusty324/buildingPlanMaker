@@ -297,7 +297,7 @@ const endsOf=w=>(w.ends||'').toUpperCase().split(/[^A-Z]+/).filter(Boolean);
 const wallCorr=w=>endsOf(w).reduce((a,e)=>a+(IS[e]?IS[e].used:0),0);
 const wallConc=w=>w.meas==null?null:w.meas+wallCorr(w);   // tape stops on the insulation, so concrete-to-concrete is longer
 const conc=f=>f.x==null||f.y==null?[null,null]:S.ins.datum==='concrete'?[f.x,f.y]:[f.x+IS.W.used,f.y+IS.S.used];
-const ctrlBX=()=>{const w=S.walls[1];return w.meas!=null?w.meas:w.plan};
+const ctrlBX=()=>{const w=S.walls[1];if(w.meas==null)return w.plan;return S.ins.datum==='concrete'?wallConc(w):w.meas};   // B in the same frame as X/Y: insulation surface, or concrete
 function calc(f){
   const bx=ctrlBX(),has=f.x!=null&&f.y!=null;
   const ea=has&&f.ta!=null?f.ta-Math.hypot(f.x,f.y):null;

@@ -83,6 +83,7 @@ function fieldToLayout(P, calc, o) {
   const inner = out.pts.map(p => toW(p[0], p[1])), center = offsetPoly(inner, t / 2);
   R.summary.push('Foundation: ' + center.length + ' concrete walls, ' + t + '" thick. Measured: ' + (out.used.map(lab).join(', ') || 'none') + '. Plan estimate: ' + (out.est.map(lab).join(', ') || 'none') + '. Overall width ' + fmt(out.W) + '.');
   if (out.used.length >= 3) R.scaleVerified = true;
+  R.measuredWalls = out.used.length;
   let newWalls = [];
   if (o.walls) {
     const lp = PB.foundationLoop(P);
@@ -132,7 +133,7 @@ function fieldToLayout(P, calc, o) {
     else if (/water heater/i.test(n)) { kind = 'wh'; if (sz) w = d = sz; }
     if (!kind) { skipped.push(n); return; }
     if (o.features) {
-      const it = symFor(P, kind, p);
+      const it = symFor(P, kind, p, n);
       if (w) { it.w = w; it.d = d; }
       if (/left edge/i.test(n)) dx = (it.w || PB.SYMBOLS[kind].w) / 2;   // measured to the left edge of the box
       it.x = p[0] + dx; it.y = p[1]; it.fm = n;
@@ -141,7 +142,7 @@ function fieldToLayout(P, calc, o) {
   });
   if (furn.sw || furn.ne) {
     if (o.features) {
-      const it = symFor(P, 'furnace', furn.sw || furn.ne);
+      const it = symFor(P, 'furnace', furn.sw || furn.ne, 'Furnace');
       if (furn.sw && furn.ne) { it.x = (furn.sw[0] + furn.ne[0]) / 2; it.y = (furn.sw[1] + furn.ne[1]) / 2; it.w = Math.abs(furn.ne[0] - furn.sw[0]) || it.w; it.d = Math.abs(furn.ne[1] - furn.sw[1]) || it.d; it.rot = 0; }
       else { const c = furn.sw || furn.ne, s = furn.sw ? 1 : -1; it.x = c[0] + s * (it.w || 24) / 2; it.y = c[1] - s * (it.d || 30) / 2; }
       it.fm = 'Furnace';
@@ -174,9 +175,14 @@ function fieldToLayout(P, calc, o) {
 
   // ---- furring depth
   const ins = calc.ins || {}, sides = ['W', 'S', 'E', 'N'].map(k => ins[k] && ins[k].used).filter(v => v != null);
-  if (sides.length) {
-    const avg = sides.reduce((a, b) => a + b, 0) / sides.length, Fd = Math.ceil((avg + 3.5 + 0.5) * 4) / 4;
-    R.summary.push('Furring: insulation averages ' + fmt(avg) + ', + 3 1/2" stud + 1/2" drywall = ' + fmt(Fd) + ' from concrete to finished face.');
+  const B = o.build;   // planned wall build-up from the Materials view (foam, gap, stud), if any
+  if (B && !B.keepBlanket) {
+    const Fd = Math.ceil((B.ci + B.gap + B.stud + 0.5) * 4) / 4;
+    R.summary.push('Furring: ' + (B.ci ? fmt(B.ci) + ' foam + ' : '') + (B.gap ? fmt(B.gap) + ' gap + ' : '') + fmt(B.stud) + ' stud + 1/2" drywall = ' + fmt(Fd) + ' from concrete to finished face (wall build-up chosen in Materials; the old blanket comes off).');
+    if (o.furring) { PB.applyFurring(P, Fd); R.done.push('furring walls'); }
+  } else if (sides.length) {
+    const st = B ? B.stud : 3.5, avg = sides.reduce((a, b) => a + b, 0) / sides.length, Fd = Math.ceil((avg + st + 0.5) * 4) / 4;
+    R.summary.push('Furring: insulation kept, averages ' + fmt(avg) + ', + ' + fmt(st) + ' stud + 1/2" drywall = ' + fmt(Fd) + ' from concrete to finished face.');
     if (o.furring) { PB.applyFurring(P, Fd); R.done.push('furring walls'); }
   }
 
@@ -196,16 +202,20 @@ function hostOn(it, p, walls) {
   if (!best) { it.wid = null; return; }
   it.wid = best.w.id; it.s = best.pr.t * PB.dist(best.w.a, best.w.b);
 }
-function symFor(P, kind, p) {
+/* Only ever move the item this feature placed before (fm tag), or an EXISTING item nobody has claimed yet -
+   never something the user drew as new work. */
+function symFor(P, kind, p, key) {
+  const mine = P.items.find(i => i.type === 'sym' && i.kind === kind && i.fm === key);
+  if (mine) return mine;
   let best = null, bd = Infinity;
-  P.items.forEach(i => { if (i.type === 'sym' && i.kind === kind && i.status !== 'demo') { const d = PB.dist([i.x, i.y], p); if (d < bd) { bd = d; best = i; } } });
+  P.items.forEach(i => { if (i.type === 'sym' && i.kind === kind && i.status === 'existing' && !i.fm) { const d = PB.dist([i.x, i.y], p); if (d < bd) { bd = d; best = i; } } });
   if (best) return best;
   const def = PB.SYMBOLS[kind], it = { id: PB.nextId(P), type: 'sym', kind, status: 'existing', x: p[0], y: p[1], rot: 0, w: def.w, d: def.d };
   P.items.push(it); return it;
 }
 function placeWindow(P, f, p, walls) {
-  let win = null, bd = 72;
-  P.items.forEach(i => { if (i.type === 'window' && i.status !== 'demo') { const d = PB.dist([i.x, i.y], p); if (d < bd) { bd = d; win = i; } } });
+  let win = P.items.find(i => i.type === 'window' && i.fm === f.name) || null, bd = 72;
+  if (!win) P.items.forEach(i => { if (i.type === 'window' && i.status === 'existing' && !i.fm) { const d = PB.dist([i.x, i.y], p); if (d < bd) { bd = d; win = i; } } });
   if (!win) {
     let m = 0; P.items.forEach(i => { const mm = i.tag && /^W(\d+)$/.exec(i.tag); if (mm) m = Math.max(m, +mm[1]); });
     win = { id: PB.nextId(P), type: 'window', status: 'existing', w: f.size || 36, ht: 48, sill: 44, tag: 'W' + (m + 1), x: p[0], y: p[1], rot: 0, t: 10 };

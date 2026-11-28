@@ -11,6 +11,7 @@ const ceil = Math.ceil, sum = a => a.reduce((s, v) => s + v, 0);
 
 /* ---------- products the foam calculator knows (all editable in the UI) ---------- */
 const FOAM_PRESETS = {
+  rmax1:  { name: 'RMAX R-Matte Plus-3 1" polyiso (R-6), 4x8',   w: 48, h: 96, thick: 1,   r: 6,   tape: 'foil' },
   xps1:   { name: 'XPS foam board 1" (R-5), 4x8',              w: 48, h: 96, thick: 1,   r: 5,   tape: 'sheathing' },
   xps15:  { name: 'XPS foam board 1-1/2" (R-7.5), 4x8',        w: 48, h: 96, thick: 1.5, r: 7.5, tape: 'sheathing' },
   xps2:   { name: 'XPS foam board 2" (R-10), 4x8',             w: 48, h: 96, thick: 2,   r: 10,  tape: 'sheathing' },
@@ -19,6 +20,13 @@ const FOAM_PRESETS = {
   iso1:   { name: 'Polyiso foil-faced 1" (R-6.5), 4x8',        w: 48, h: 96, thick: 1,   r: 6.5, tape: 'foil' },
   iso2:   { name: 'Polyiso foil-faced 2" (R-13), 4x8',         w: 48, h: 96, thick: 2,   r: 13,  tape: 'foil' },
   custom: { name: 'Custom board',                               w: 48, h: 96, thick: 1,   r: 5,   tape: 'sheathing' }
+};
+/* Cavity batts. Unfaced: the foam (or the old faced blanket) is already the vapor control layer. Check sf per bag on the label. */
+const BATTS = {
+  r13: { name: 'R-13 UNFACED batts 15" x 93" (2x4)', r: 13, stud: 3.5, size: '2x4', sf: 40.09 },
+  r15: { name: 'R-15 high-density UNFACED batts 15" x 93" (2x4)', r: 15, stud: 3.5, size: '2x4', sf: 40.09 },
+  r21: { name: 'R-21 high-density UNFACED batts 15" x 93" (2x6)', r: 21, stud: 5.5, size: '2x6', sf: 40.09 },
+  r19: { name: 'R-19 UNFACED batts 15" x 93" (2x6)', r: 19, stud: 5.5, size: '2x6', sf: 40.09 }
 };
 const TAPES = { sheathing: { name: 'Sheathing / seam tape 1-7/8" x 165 ft', roll: 165 }, foil: { name: 'Foil tape 2-1/2" x 150 ft (UL 181)', roll: 150 } };
 
@@ -32,11 +40,19 @@ function defaults(P) {
     spacing: 16, plateFt: 12, waste: 10,
     extIns: probed ? 'existing' : 'foam+batts',
     foam: 'xps1', foamW: 48, foamH: 96, foamThick: 1, foamR: 5, foamTape: 'sheathing', foamOrient: 'vertical', foamWallH: null,
-    battSF: 40.09,          // R-13 unfaced 15" x 93", sq ft per bag (check the bag you buy)
+    batt: 'r13', battSF: 40.09,   // sq ft per bag: check the bag you buy
+    airGap: 0.5,            // gap between foam (or concrete) and the studs, so a crooked wall still gets a straight face
+    understair: true,       // enclosed storage under the stairs needs 1/2" gypsum (county)
     rim: true, rimH: 9.25, sound: true,
     ceiling: 'drywall', wallSheet: '4x12', ceilSheet: '4x12', soffitDrop: 12,
     electrical: true, plumbing: true, hvac: true
   };
+}
+
+/* Wall build-up from concrete to finished face, used by "Update drawing from measurements" for the furring depth. */
+function wallBuild(O) {
+  const foam = /foam/.test(O.extIns), batts = /batts/.test(O.extIns), b = BATTS[O.batt] || BATTS.r13;
+  return { keepBlanket: O.extIns === 'existing', ci: foam ? O.foamThick : 0, gap: O.extIns === 'existing' ? 0 : (O.airGap || 0), stud: batts ? b.stud : 3.5, size: batts ? b.size : '2x4' };
 }
 
 /* ================= takeoff ================= */
@@ -88,19 +104,19 @@ function takeoff(P, O) {
   // studs: on-centre count + 1, + 1/2 per joined end (a corner's extra stud is shared by two walls), + 2 per T landing on it, + 2 per opening
   const openings = items.filter(i => (i.type === 'door' || i.type === 'window') && i.wid != null);
   const frameWalls = parts.concat(furr);
-  let studs = 0, ends = 0;
+  let studs = 0, ends = 0, studsExt = 0;
   frameWalls.forEach(w => {
     const L = len(w);
     let n = ceil(L / O.spacing) + 1;
     ['a', 'b'].forEach(e => { if (walls.some(o => o !== w && (PB.dist(o.a, w[e]) < 1.5 || PB.dist(o.b, w[e]) < 1.5))) n += 0.5; else ends++; });
     walls.forEach(o => { if (o === w) return; ['a', 'b'].forEach(e => { const pr = PB.segProj(o[e], w.a, w.b); if (pr.t > 0.02 && pr.t < 0.98 && pr.d <= w.t / 2 + o.t / 2 + 1) n += 2; }); });
     n += 2 * openings.filter(op => op.wid === w.id).length;
-    studs += n;
+    studs += n; if (w.furr) studsExt += n;
   });
-  let frameLF = sum(frameWalls.map(len));
-  const wallRuns = frameWalls.map(len);
-  studs = Math.ceil(studs);
-  if (!furr.length && fSegs.length) { fSegs.forEach(sg => { studs += Math.ceil(sg.L / O.spacing) + 1; wallRuns.push(sg.L); }); frameLF += fPerim; }
+  let frameLF = sum(frameWalls.map(len)), extFrameLF = sum(furr.map(len));
+  const wallRuns = frameWalls.map(len), runsExt = furr.map(len);
+  studs = Math.ceil(studs); studsExt = Math.ceil(studsExt);
+  if (!furr.length && fSegs.length) { fSegs.forEach(sg => { const n = Math.ceil(sg.L / O.spacing) + 1; studs += n; studsExt += n; wallRuns.push(sg.L); runsExt.push(sg.L); }); frameLF += fPerim; extFrameLF += fPerim; }
 
   // ceilings, soffits, rooms
   const finRooms = rooms.filter(r => PB.roomFinished(r));
@@ -132,7 +148,7 @@ function takeoff(P, O) {
   const foamWalls = fSegs.map(s => ({ L: s.L, H: foamH, windows: items.filter(i => i.type === 'window' && i.wid === s.wall.id).map(w => ({ w: w.w, h: w.ht || 48 })) }));
 
   return {
-    H, notes, extLF, extSrc, partLF: sum(parts.map(len)), frameLF, studs, freeEnds: ends, faces: faces.length,
+    H, notes, extLF, extSrc, partLF: sum(parts.map(len)), frameLF, studs, studsExt, extFrameLF, runsExt, freeEnds: ends, faces: faces.length,
     wallSF, wetSF, ceilSF, ceilSrc, soffLF, soffW, perimFin, baseLF, doors, wins, dev, stair: stair ? { run: stair.run, w: stair.w } : null,
     fPerim, foamWalls, foamH, quietSF, rooms: finRooms.length, roomsAll: rooms.length,
     foundCorners: fSegs.length, wallRuns
@@ -180,10 +196,17 @@ function materialList(T, O) {
 
   /* ---- 1. Framing ---- */
   const C1 = '1. Framing (floating walls)';
-  add(C1, 'pt', 'Pressure-treated 2x4 sole plate, ' + O.plateFt + ' ft', sticks(plateLF), 'pcs', fmt(T.frameLF) + ' of wall + ' + O.waste + '% waste', 'Anything touching concrete must be pressure treated (ground contact not needed indoors).');
-  add(C1, 'bplate', '2x4 SPF wall bottom plate, ' + O.plateFt + ' ft', sticks(plateLF), 'pcs', 'same run as the sole plate', 'The wall hangs from the joists and its bottom plate floats ' + O.gap + '" above the PT sole plate (Douglas County expansive-soil rule).');
-  add(C1, 'tplate', '2x4 SPF top plate, ' + O.plateFt + ' ft', sticks(plateLF), 'pcs', 'same run', 'Single top plate nailed to the joists; where a wall runs parallel between joists, add the blocking below.');
-  add(C1, 'studs', '2x4 ' + studStock, ceil(T.studs * W), 'pcs', T.studs + ' studs at ' + O.spacing + '" o.c. incl. corners, T backers and openings + ' + O.waste + '%', 'Cut length about ' + fmt(stud) + ' (' + fmt(H) + ' to joists - 1 1/2" PT - ' + O.gap + '" void - 3" plates).');
+  const WB = wallBuild(O), split = WB.size !== '2x4';
+  const fgroups = split ? [{ tag: '', size: '2x4', lf: T.frameLF - T.extFrameLF, studs: T.studs - T.studsExt, label: ' (interior walls)' }, { tag: 'x', size: WB.size, lf: T.extFrameLF, studs: T.studsExt, label: ' (outside walls)' }]
+                       : [{ tag: '', size: '2x4', lf: T.frameLF, studs: T.studs, label: '' }];
+  fgroups.forEach(g => {
+    if (g.lf <= 0) return;
+    const glf = g.lf / 12;
+    add(C1, 'pt' + g.tag, 'Pressure-treated ' + g.size + ' sole plate, ' + O.plateFt + ' ft' + g.label, sticks(glf), 'pcs', fmt(g.lf) + ' of wall + ' + O.waste + '% waste', 'Anything touching concrete must be pressure treated (ground contact not needed indoors).');
+    add(C1, 'bplate' + g.tag, g.size + ' SPF wall bottom plate, ' + O.plateFt + ' ft' + g.label, sticks(glf), 'pcs', 'same run as the sole plate', 'The wall hangs from the joists and its bottom plate floats ' + O.gap + '" above the PT sole plate (Douglas County expansive-soil rule).');
+    add(C1, 'tplate' + g.tag, g.size + ' SPF top plate, ' + O.plateFt + ' ft' + g.label, sticks(glf), 'pcs', 'same run', 'Single top plate nailed to the joists; where a wall runs parallel between joists, add the blocking below.');
+    add(C1, 'studs' + g.tag, g.size + ' ' + studStock + g.label, ceil(g.studs * W), 'pcs', g.studs + ' studs at ' + O.spacing + '" o.c. incl. corners, T backers and openings + ' + O.waste + '%', 'Cut length about ' + fmt(stud) + ' (' + fmt(H) + ' to joists - 1 1/2" PT - ' + O.gap + '" void - 3" plates).');
+  });
   add(C1, 'block', '2x4 SPF 8 ft for blocking, nailers and headers', ceil((plateLF * 0.2 + T.soffLF / 12 * 4 + T.doors.length * 8) / 8 * W), 'pcs', '20% of wall LF for parallel-to-joist blocking and drywall nailers, 4 LF per LF of soffit, 8 LF per door', 'Non-bearing: flat 2x4 headers are fine.');
   add(C1, 'fireblk', 'Fireblocking along top of outside walls (2x4, or mineral-wool strips)', ceil(T.extLF / 12 / 8 * W), 'pcs (8 ft 2x4)', fmt(T.extLF) + ' of outside wall', 'Close the gap between the furred wall and the concrete at the ceiling line, and at soffits. Required by the county (fire blocking every 10 ft and at ceiling/floor lines).');
   const pins = sum(T.wallRuns.map(l => ceil(l / 24) + 1));
@@ -201,7 +224,9 @@ function materialList(T, O) {
   const extSF = T.extLF * H / 144;
   const useFoam = /foam/.test(O.extIns), useBatts = /batts/.test(O.extIns);
   if (O.extIns === 'existing') add(C2, 'blanket', 'Keep the existing builder blanket (no new wall insulation)', 'note', '', 'Douglas County may accept existing builder insulation of at least R-11 continuous with no additions (guide p.11). Confirm with the inspector before you frame.', 'Patch any tears with the blanket\'s own facing tape; frame 2x4 walls in front of it.');
-  if (useBatts) add(C2, 'batts', 'R-13 UNFACED fiberglass batts 15" x 93" (2x4 at 16" o.c.)', ceil(extSF * 0.9 * 1.05 / O.battSF), 'bag', fmt(T.extLF) + ' of outside wall x ' + fmt(H) + ' = ' + Math.round(extSF) + ' sf, 90% cavity, ' + O.battSF + ' sf per bag', 'Unfaced: no second vapor barrier inside foam or an existing faced blanket. Basement walls are exempt from the interior vapor-retarder rule.');
+  const BT = BATTS[O.batt] || BATTS.r13;
+  if (useFoam) add(C2, 'blanketoff', 'Remove any existing builder blanket first', 'note', '', 'Foam has to be glued tight to bare concrete; the old vinyl-faced blanket and its nails/strapping come off. Contractor bags for the scrap.', 'With the blanket gone you can also tape concrete-to-concrete directly.');
+  if (useBatts) add(C2, 'batts', BT.name, ceil(extSF * 0.9 * 1.05 / O.battSF), 'bag', fmt(T.extLF) + ' of outside wall x ' + fmt(H) + ' = ' + Math.round(extSF) + ' sf, 90% cavity, ' + O.battSF + ' sf per bag', 'Unfaced: no second vapor barrier inside foam or an existing faced blanket. Basement walls are exempt from the interior vapor-retarder rule.');
   let foam = null;
   if (useFoam && T.foamWalls.length) {
     const bd = { w: O.foamW, h: O.foamH };
@@ -226,7 +251,7 @@ function materialList(T, O) {
   const shA = s => s === '4x8' ? 32 : s === '4x10' ? 40 : 48;
   const retSF = sum(T.wins.map(w => 2 * (w.w + w.h) * 10)) / 144;          // window returns, ~10" deep (furring + jamb)
   const soffSF = T.soffLF / 12 * (2 * O.soffitDrop + T.soffW) / 12;
-  const understair = T.stair ? T.stair.run * T.stair.w * 1.2 / 144 + 2 * T.stair.run * 60 / 144 / 2 : 0;
+  const understair = T.stair && O.understair ? T.stair.run * T.stair.w * 1.2 / 144 + 2 * T.stair.run * 60 / 144 / 2 : 0;
   const wallSF = T.wallSF - T.wetSF + retSF + soffSF + understair;
   add(C3, 'dw', '1/2" drywall ' + O.wallSheet + ' (walls, soffit sides, window returns)', ceil(wallSF * W / shA(O.wallSheet)), 'sheets', Math.round(T.wallSF - T.wetSF) + ' sf of wall faces + ' + Math.round(soffSF) + ' sf soffits + ' + Math.round(retSF) + ' sf returns' + (understair ? ' + ' + Math.round(understair) + ' sf under-stair' : '') + ', + ' + O.waste + '%', '4x12 sheets laid horizontal = fewer butt joints; check they fit down your stairs. Under-stair storage needs 1/2" gypsum on walls and underside (county).');
   if (T.wetSF > 0) add(C3, 'mr', '1/2" moisture-resistant drywall 4x8 (bathroom / laundry walls)', ceil(T.wetSF * W / 32), 'sheets', Math.round(T.wetSF) + ' sf of wet-room walls');
@@ -326,14 +351,19 @@ const PBMat = {
     const A = G.PBApp, S = A.S, P = S.P, h = A.h, root = document.getElementById('materialsView');
     if (!P) return;
     P.mat = P.mat || {};
-    const O = Object.assign(defaults(P), P.mat.opts || {}); const prices = P.mat.prices || (P.mat.prices = {}); const off = P.mat.off || (P.mat.off = {});
+    const D = defaults(P), ov = P.mat.opts || (P.mat.opts = {});
+    if (!P.mat.v2) {   // earlier versions saved every setting, which froze the measured defaults (framing height): keep only real changes
+      Object.keys(ov).forEach(k => { if (k === 'frameH' || k === 'foamWallH' || ov[k] === D[k]) delete ov[k]; }); P.mat.v2 = true;
+    }
+    const O = Object.assign({}, D, ov); const prices = P.mat.prices || (P.mat.prices = {}); const off = P.mat.off || (P.mat.off = {});
     const T = takeoff(P, O), M = materialList(T, O), fmt = v => PB.fmtFtIn(v, 8);
-    const save = () => { P.mat.opts = O; A.markDirty(); PBMat.render(); };
+    const save = () => { A.markDirty(); PBMat.render(); };
+    const setO = (k, v) => { if (v === D[k]) delete ov[k]; else ov[k] = v; O[k] = v; };
     const keep = root.scrollTop; root.innerHTML = '';
     const fld = (label, el, tip) => h('div', { class: 'field' }, h('label', null, label, tip ? h('div', { class: 'tip' }, tip) : null), el);
-    const num = (k, step) => h('input', { type: 'text', value: O[k] == null ? '' : String(Math.round(O[k] * 1000) / 1000), onchange: e => { if (!String(e.target.value).trim() && k === 'foamWallH') { O[k] = null; save(); return; } const v = PB.parseLen(e.target.value); if (v != null) { O[k] = v; save(); } else e.target.value = O[k] == null ? '' : O[k]; } });
-    const sel = (k, opts) => { const s = h('select', { onchange: e => { const raw = e.target.value; O[k] = raw !== '' && !isNaN(+raw) ? +raw : raw; if (k === 'foam' && FOAM_PRESETS[O.foam]) { const f = FOAM_PRESETS[O.foam]; Object.assign(O, { foamW: f.w, foamH: f.h, foamThick: f.thick, foamR: f.r, foamTape: f.tape }); } save(); } }, opts.map(o => h('option', { value: o[0] }, o[1]))); s.value = String(O[k]); return s; };
-    const chk = (k, t) => h('label', null, h('input', { type: 'checkbox', checked: !!O[k], onchange: e => { O[k] = e.target.checked; save(); } }), ' ' + t);
+    const num = (k, step) => h('input', { type: 'text', value: O[k] == null ? '' : String(Math.round(O[k] * 1000) / 1000), onchange: e => { if (!String(e.target.value).trim()) { setO(k, D[k]); save(); return; } const v = PB.parseLen(e.target.value); if (v != null) { setO(k, v); save(); } else e.target.value = O[k] == null ? '' : O[k]; } });
+    const sel = (k, opts) => { const s = h('select', { onchange: e => { const raw = e.target.value; setO(k, raw !== '' && !isNaN(+raw) ? +raw : raw); if (k === 'foam' && FOAM_PRESETS[O.foam]) { const f = FOAM_PRESETS[O.foam]; setO('foamW', f.w); setO('foamH', f.h); setO('foamThick', f.thick); setO('foamR', f.r); setO('foamTape', f.tape); } save(); } }, opts.map(o => h('option', { value: o[0] }, o[1]))); s.value = String(O[k]); return s; };
+    const chk = (k, t) => h('label', null, h('input', { type: 'checkbox', checked: !!O[k], onchange: e => { setO(k, e.target.checked); save(); } }), ' ' + t);
 
     const inputs = h('div', { class: 'inputs' });
     // where the numbers come from
@@ -351,12 +381,14 @@ const PBMat = {
       fld('Waste allowance', num('waste'), 'Percent, applied to lumber and drywall.'),
       h('div', { class: 'tip' }, 'Studs cut to about ' + fmt(M.stud) + ' - buy ' + M.studStock + 's.')));
     inputs.append(h('div', { class: 'card' }, h('h2', null, 'Insulation'),
-      fld('Outside walls', sel('extIns', [['existing', 'Keep existing blanket'], ['batts', 'R-19 / R-13 batts only'], ['foam', 'Rigid foam only'], ['foam+batts', 'Rigid foam + R-13 batts']]),
+      fld('Outside walls', sel('extIns', [['existing', 'Keep existing blanket'], ['batts', 'Batts only'], ['foam', 'Rigid foam only'], ['foam+batts', 'Rigid foam + batts']]),
         'County: R-15 continuous, or R-19 batts, or R-13 batts + R-5 continuous.'),
       complianceNote(O, h),
       chk('rim', 'Insulate the rim joists'), O.rim ? fld('Rim joist height', num('rimH'), '2x10 = 9 1/4", 2x12 = 11 1/4", I-joist: measure.') : null,
       chk('sound', 'Sound batts around bedrooms, bath and office'),
-      /batts/.test(O.extIns) ? fld('Batt bag coverage (sf)', num('battSF')) : null));
+      /batts/.test(O.extIns) ? fld('Cavity batts', sel('batt', Object.keys(BATTS).map(k => [k, BATTS[k].name])), BATTS[O.batt] && BATTS[O.batt].size === '2x6' ? 'Needs 2x6 outside walls: the framing list switches them to 2x6.' : 'Fits a 2x4 wall.') : null,
+      /batts/.test(O.extIns) ? fld('Batt bag coverage (sf)', num('battSF'), 'From the bag label.') : null,
+      O.extIns !== 'existing' ? fld('Gap behind the studs', num('airGap'), 'Between the foam (or concrete) and the studs, so crooked concrete still gets a straight wall. Used for the furring depth.') : null));
     if (/foam/.test(O.extIns)) {
       const tp = TAPES[O.foamTape] || TAPES.sheathing;
       inputs.append(h('div', { class: 'card' }, h('h2', null, 'Rigid foam board'),
@@ -371,6 +403,7 @@ const PBMat = {
       fld('Ceiling', sel('ceiling', [['drywall', 'Drywall'], ['drop', 'Drop ceiling (priced separately)'], ['open', 'Open / painted joists']])),
       fld('Wall sheets', sel('wallSheet', [['4x8', '4x8'], ['4x10', '4x10'], ['4x12', '4x12']])), fld('Ceiling sheets', sel('ceilSheet', [['4x8', '4x8'], ['4x12', '4x12']])),
       fld('Soffit drop', num('soffitDrop'), 'How far bulkheads come down below the joists.'),
+      T.stair ? chk('understair', 'Enclosed storage under the stairs (needs 1/2" drywall on walls and underside)') : null,
       chk('electrical', 'Electrical list'), chk('plumbing', 'Plumbing fixtures'), chk('hvac', 'HVAC')));
 
     // the list
@@ -399,7 +432,7 @@ const PBMat = {
   }
 };
 function complianceNote(O, h) {
-  const ci = /foam/.test(O.extIns) ? O.foamR : 0, cav = /batts/.test(O.extIns) ? 13 : 0;
+  const ci = /foam/.test(O.extIns) ? O.foamR : 0, cav = /batts/.test(O.extIns) ? (BATTS[O.batt] || BATTS.r13).r : 0;
   let ok = null, t;
   if (O.extIns === 'existing') t = 'Existing R-11 builder blanket: the county may accept it as-is. Ask before framing.';
   else { ok = ci >= 15 || cav >= 19 || (cav >= 13 && ci >= 5); t = 'R-' + ci + ' continuous + R-' + cav + ' cavity: ' + (ok ? 'meets' : 'does NOT meet') + ' the county basement-wall options (R-15 ci, R-19 cavity, or R-13 + R-5 ci).'; }
@@ -425,7 +458,7 @@ function printList(list, prices, off, total) {
   setTimeout(() => window.print(), 100);
 }
 
-Object.assign(PB, { takeoff, foamLayout, materialList, matDefaults: defaults, FOAM_PRESETS });
+Object.assign(PB, { takeoff, foamLayout, materialList, matDefaults: defaults, wallBuild, FOAM_PRESETS, BATTS });
 G.PBMat = PBMat;
 if (typeof module !== 'undefined' && module.exports) module.exports = PB;
 })(typeof window !== 'undefined' ? window : globalThis);

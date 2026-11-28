@@ -174,21 +174,25 @@ const fieldBridge = {
 };
 function applyFieldDialog() {
   const calc = S.P.fieldCalc;
-  if (!calc) { toast('Open the Measure view and enter some measurements first.'); return; }
-  const prev = PB.fieldToLayout(clone(S.P), calc, { walls: true, features: true, ceiling: true, furring: true, image: true });
+  const anything = calc && ((calc.walls || []).some(w => w.meas != null) || (calc.features || []).some(f => f.x != null && f.y != null) || (calc.heights || []).length || Object.values(calc.ins || {}).some(s => s && s.n > 0));
+  if (!anything) { toast('Nothing is measured yet: enter some walls, features, heights or insulation readings in the Measure view first.', 4500); return; }
+  const build = PB.wallBuild ? PB.wallBuild(Object.assign(PB.matDefaults(S.P), (S.P.mat && S.P.mat.opts) || {})) : null;
+  const prev = PB.fieldToLayout(clone(S.P), calc, { walls: true, features: true, ceiling: true, furring: true, image: true, build });
+  const fewWalls = prev.measuredWalls < 3;   // rebuilding from listing estimates would overwrite hand-traced walls
   const body = h('div', null,
     h('p', { class: 'note' }, 'Uses the measured (concrete-corrected) numbers. Anything not measured yet keeps the plan estimate. Undo (Ctrl+Z) reverses the whole update.'),
     h('ul', { class: 'plain' }, prev.summary.map(t => h('li', null, t))),
-    prev.warnings.length ? h('div', { class: 'note', style: 'color:#8a1c12' }, prev.warnings.map(t => h('div', null, '⚠ ' + t))) : null);
+    prev.warnings.length ? h('div', { class: 'note', style: 'color:#8a1c12' }, prev.warnings.map(t => h('div', null, '⚠ ' + t))) : null,
+    fewWalls ? h('div', { class: 'note', style: 'color:#8a1c12' }, '⚠ Only ' + prev.measuredWalls + ' wall length(s) measured, so rebuilding the foundation would mostly use the listing-picture estimates and could overwrite walls you traced by hand. That box starts unticked.') : null);
   const opts = {};
   [['walls', 'Rebuild the foundation walls from the measured lengths'], ['features', 'Move the furnace, water heater, column, panel, radon pipe and windows to their measured spots'],
    ['ceiling', 'Set the default ceiling height from the lowest measured ceiling'], ['furring', 'Set the furring depth (insulation + 3 1/2" stud + 1/2" drywall) and redraw furring walls'],
    ['image', 'Line the background picture up with the Measure view calibration']].forEach(([k, t]) => {
-    const c = h('input', { type: 'checkbox', checked: true }); opts[k] = c; body.append(h('div', { class: 'layerrow' }, c, h('span', null, t)));
+    const c = h('input', { type: 'checkbox', checked: !(k === 'walls' && fewWalls) }); opts[k] = c; body.append(h('div', { class: 'layerrow' }, c, h('span', null, t)));
   });
   modal('Update drawing from measurements', body, [{ label: 'Cancel' }, { label: 'Update drawing', primary: true, fn: () => {
     const o = {}; for (const k in opts) o[k] = opts[k].checked;
-    const r = PB.fieldToLayout(S.P, calc, o);
+    o.build = build; const r = PB.fieldToLayout(S.P, calc, o);
     if (r.bgImg && S.P.bg) Object.assign(S.P.bg, r.bgImg);
     S.sel.clear(); commit(); setView('draw'); fitView(); renderPanel(); updateBanner(); requestDraw();
     toast('Drawing updated: ' + (r.done.join(', ') || 'nothing changed') + '. Check room outlines against the new walls.', 6000);
@@ -1098,7 +1102,7 @@ function countyChecks() {
       if (!r.ceil) add('warn', nm + ': ceiling height not entered (7\'-0" min; nothing lower than 6\'-4" under beams/ducts)'); else if (r.ceil < 84) add('bad', nm + ': ceiling ' + fmt(r.ceil, 2) + ' < 7\'-0"');
     } else if (/bath|toilet|laundry/i.test(nm)) { if (r.ceil && r.ceil < 80) add('bad', nm + ': ceiling ' + fmt(r.ceil, 2) + ' < 6\'-8"'); }
     if (isBed) {
-      const eg = live.filter(w => w.type === 'window' && w.egress && (PB.pointInPoly([w.x, w.y], r.pts) || PB.polyDist([w.x, w.y], r.pts) <= 14));
+      const eg = live.filter(w => w.type === 'window' && w.egress && (PB.pointInPoly([w.x, w.y], r.pts) || PB.polyDist([w.x, w.y], r.pts) <= (w.t || 10) / 2 + (S.P.meta.furring || 0) + 6))   // window sits on the concrete; the room is drawn to the finished face;
       add(eg.length ? 'ok' : 'bad', nm + ': ' + (eg.length ? 'egress window ' + eg.map(w => w.tag || '').join(' ') + ' in this bedroom' : 'no emergency egress window in this bedroom (window or door to outside required in every basement bedroom)'));
       const sm = syms(['smoke', 'smokeco']).filter(s => PB.pointInPoly([s.x, s.y], r.pts));
       add(sm.length ? 'ok' : 'bad', nm + ': ' + (sm.length ? 'smoke alarm inside' : 'needs a smoke alarm inside the bedroom'));
