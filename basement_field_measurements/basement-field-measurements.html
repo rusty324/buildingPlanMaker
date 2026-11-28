@@ -154,11 +154,17 @@ td[data-label=""]::before{display:none}
     </div>
 
     <div class="tab" id="t-ins">
-      <div class="hint">Everything you tape is to the surface of the wall insulation. Probe through it to bare concrete in a few places per wall; the average thickness is then added back to give concrete-to-concrete values.</div>
-      <h2>Probe readings per wall side</h2>
-      <div class="hint">Type every thickness you probed on that side, separated by commas, in inches: <code>3.25, 3.5, 3 3/8</code>. Decimals and fractions both work. "Where probed" is an optional note for yourself; it is only exported, not used in any calculation.</div>
+      <div class="hint">Everything you tape is to the surface of the wall insulation. Measure the insulation thickness in a few places per wall side; the average is then added back to give concrete-to-concrete values.</div>
+      <details style="margin:8px 0"><summary style="cursor:pointer;font-weight:600">Probe vs pressed board: what each one is and when to use it</summary>
+        <p><b>Probe</b> (default). Push a thin stiff rod (long screwdriver, 1/8" rod or a marked skewer) through the blanket until it hits concrete, mark it at the blanket face, pull it out and measure. Take 6-8 probes in all and at least one per wall, some where the quilted blanket is puffy and some where it is tacked down. Free readings: where the blanket is already cut (window, radon pipe, gas and water lines, panel) or at its lifted bottom edge, measure the face to bare concrete directly. Your room lengths are taped to the loose blanket face.</p>
+        <p><b>Pressed board.</b> Press a flat board (a 12" scrap of plywood) firmly against the blanket and tape or laser to the <i>board</i> instead of the fluffy vinyl. That gives a repeatable, compressed surface and a good laser target. The reading to enter is the <b>board face to concrete</b> (board thickness included), e.g. with the board pressed at a cut edge, measure from the board's front face to the bare concrete beside it; or at a probe spot, probe depth &minus; how far the pressed board sinks into the blanket + board thickness.</p>
+        <p><b>Use pressed board on a wall side when</b> its probe readings differ by more than about &frac12;" (status <i>Varies</i>): the blanket is too uneven for one probe average to represent it. Then tape that side's ends of the room lengths to the pressed board too, so the length and the correction use the same surface, and note the uncertainty. Each side keeps both lists of readings, so you can switch back.</p>
+        <p>Skip: peeling the blanket (you would have to repair the vapor barrier) and measuring at the top of the wall (the sill plate / rim joist area is not reliably flush with the foundation face).</p>
+      </details>
+      <h2>Insulation readings per wall side</h2>
+      <div class="hint">Type every thickness you measured on that side, separated by commas, in inches: <code>3.25, 3.5, 3 3/8</code>. Decimals and fractions both work. "Where measured" is an optional note for yourself; it is only exported, not used in any calculation.</div>
       <div class="scroll"><table id="itable"></table></div>
-      <div class="hint">A side with no readings borrows the average of all readings and shows Estimated. Spread above the cross-check tolerance means the blanket varies; probe more spots or use the pressed-board reading.</div>
+      <div class="hint">A side with no readings borrows the average of all readings and shows Estimated. <b>Spread</b> is the largest minus the smallest reading on that side; above the insulation spread tolerance (Settings, default &frac12;") the side shows <i>Varies</i>: switch that side to pressed board, or take more readings.</div>
       <div class="grid2" style="margin-top:8px"><label>Corner A datum</label><select id="datum"><option value="surface">Insulation surface</option><option value="concrete">Concrete face</option></select><span style="color:#666">Where you set corner A and measured X/Y from. Surface adds the W and S thickness to get Conc X/Y.</span></div>
     </div>
 
@@ -181,6 +187,8 @@ td[data-label=""]::before{display:none}
         <dt>Check</dt><dd><b>Re-measure</b>: an error is over the tolerance. <b>Differs from plan</b>: X/Y is further than the plan tolerance from Plan X/Y. <b>OK</b>: cross-checks pass. <b>Entered</b>: X/Y filled in, no taped distances yet.</dd>
         <dt>Conc X, Conc Y</dt><dd>X and Y plus the insulation thickness on the west and south walls: the feature's position from the concrete corner. Used for the plan overlay and the plan check. The taped cross-checks stay in your original surface coordinates.</dd>
         <dt>Insulated ends / Concrete</dt><dd>On Room walls: which wall sides the tape ended on. Concrete = Measured plus the thickness at each of those ends. The control point B X stays the raw surface measurement.</dd>
+        <dt>Insulation method</dt><dd>Per wall side. <b>Probe</b>: depth of a rod pushed through the blanket to concrete; room lengths taped to the loose blanket face. <b>Pressed board</b>: distance from the face of a board pressed on the blanket to the concrete; room lengths taped to the board. Use the same surface for both on a given side.</dd>
+        <dt>Spread / insulation spread tolerance</dt><dd>Spread = largest minus smallest reading on one wall side. Above the insulation spread tolerance (default &frac12;") the side shows Varies. This is separate from the cross-check tolerance, which only checks taped distances to A and B on the Features tab.</dd>
         <dt>Saving</dt><dd>Entries save automatically in this browser on this computer. Use Export JSON to back up or move to another machine; clearing browser data erases them.</dd>
       </dl>
     </div>
@@ -201,7 +209,7 @@ td[data-label=""]::before{display:none}
 const W=1280,H=960,KEY='basementFieldMeasurements.v1';
 const DEFCAL={ox:148,oy:775,ipp:0.429};
 const DEF={
- set:{tol:0.5,planTol:6,minCeil:84,minBeam:76,minStair:80,minBath:80,ox:DEFCAL.ox,oy:DEFCAL.oy,ipp:DEFCAL.ipp},
+ set:{tol:0.5,insTol:0.5,planTol:6,minCeil:84,minBeam:76,minStair:80,minBath:80,ox:DEFCAL.ox,oy:DEFCAL.oy,ipp:DEFCAL.ipp},
  features:[
   {name:'Radon fan / pipe (centerline)',x:null,y:null,size:null,px:null,py:null,ta:null,tb:null,notes:'Bottom-left corner per your notes; not drawn on the plan. Record pipe OD in Size'},
   {name:'Steel column (centerline)',x:null,y:null,size:null,px:67,py:139,ta:null,tb:null,notes:'Plan est. placed from your description (not drawn). Record diameter in Size'},
@@ -234,7 +242,7 @@ const DEF={
   {loc:'',item:'',h:null,notes:''},
   {loc:'',item:'',h:null,notes:''}
  ],
- ins:{datum:'surface',read:{W:'',S:'',E:'',N:''},where:{W:'',S:'',E:'',N:''}},
+ ins:{datum:'surface',mode:{W:'probe',S:'probe',E:'probe',N:'probe'},read:{W:'',S:'',E:'',N:''},board:{W:'',S:'',E:'',N:''},where:{W:'',S:'',E:'',N:''}},
  corners:[['A',0,0],['B',188.8,0],['C',188.8,95.2],['D',133.8,95.2],['E',133.8,145.4],['F',226.9,145.4],['G',226.9,100.8],['H',422.6,100.8],['I',422.6,313.2],['J',199.1,313.2],['K',199.1,292.6],['L',0,292.6]]
 };
 const ITEMS=['','Ceiling','Beam','Duct','Pipe','Other','Stair headroom','Bath/laundry ceiling'];
@@ -242,7 +250,7 @@ const clone=o=>JSON.parse(JSON.stringify(o));
 const num=v=>{if(v==null)return null;v=String(v).trim();if(v==='')return null;const n=Number(v);return isFinite(n)?n:null};
 const fmt=(v,d=3)=>v==null?'':String(Math.round(v*Math.pow(10,d))/Math.pow(10,d));
 let S=load();
-function migrate(j){j.corners=j.corners||clone(DEF.corners);j.ins=j.ins||clone(DEF.ins);if(!j.ins.read){const r={W:'',S:'',E:'',N:''},wh={W:'',S:'',E:'',N:''};(j.ins.probes||[]).forEach(p=>{if(!(p.side in r))return;if(p.t!=null)r[p.side]+=(r[p.side]?', ':'')+p.t;if(p.loc)wh[p.side]+=(wh[p.side]?'; ':'')+p.loc});j.ins.read=r;j.ins.where=j.ins.where||wh}delete j.ins.probes;j.ins.where=j.ins.where||{W:'',S:'',E:'',N:''};j.ins.datum=j.ins.datum||'surface';j.walls.forEach((w,i)=>{if(w.ends===undefined){const d=DEF.walls.find(x=>x.name===w.name);w.ends=d?d.ends:''}});return j}
+function migrate(j){j.corners=j.corners||clone(DEF.corners);j.ins=j.ins||clone(DEF.ins);if(!j.ins.read){const r={W:'',S:'',E:'',N:''},wh={W:'',S:'',E:'',N:''};(j.ins.probes||[]).forEach(p=>{if(!(p.side in r))return;if(p.t!=null)r[p.side]+=(r[p.side]?', ':'')+p.t;if(p.loc)wh[p.side]+=(wh[p.side]?'; ':'')+p.loc});j.ins.read=r;j.ins.where=j.ins.where||wh}delete j.ins.probes;j.ins.where=j.ins.where||{W:'',S:'',E:'',N:''};j.ins.board=j.ins.board||{W:'',S:'',E:'',N:''};if(!j.ins.mode){const m=j.ins.method==='board'?'board':'probe';j.ins.mode={W:m,S:m,E:m,N:m}}delete j.ins.method;j.set=Object.assign({},DEF.set,j.set);j.ins.datum=j.ins.datum||'surface';j.walls.forEach((w,i)=>{if(w.ends===undefined){const d=DEF.walls.find(x=>x.name===w.name);w.ends=d?d.ends:''}});return j}
 function load(){try{const j=JSON.parse(localStorage.getItem(KEY)||'null');if(j&&j.features&&j.walls&&j.heights&&j.set)return migrate(j)}catch(e){}return clone(DEF)}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 
@@ -261,9 +269,10 @@ function parseReadings(txt){
   });
   return{vals,bad};
 }
+const rdOf=k=>S.ins.mode[k]==='board'?S.ins.board[k]:S.ins.read[k];
 function insStats(){
   const mean=a=>a.reduce((x,y)=>x+y,0)/a.length,P={};
-  SIDES.forEach(([k])=>{P[k]=parseReadings(S.ins.read[k])});
+  SIDES.forEach(([k])=>{P[k]=parseReadings(rdOf(k))});
   const all=[].concat(...SIDES.map(([k])=>P[k].vals)),avgAll=all.length?mean(all):null,o={};
   SIDES.forEach(([k])=>{const v=P[k].vals,avg=v.length?mean(v):null;
     o[k]={n:v.length,avg,bad:P[k].bad,spread:v.length>1?Math.max(...v)-Math.min(...v):null,used:avg!=null?avg:(avgAll!=null?avgAll:0),src:avg!=null?'own':(avgAll!=null?'all':'none')}});
@@ -357,18 +366,21 @@ function buildHeights(){
 function buildIns(){
   const ds=document.getElementById('datum');ds.value=S.ins.datum;ds.onchange=()=>{S.ins.datum=ds.value;save();refresh()};
   const t=document.getElementById('itable');t.innerHTML='';refs.ins={};
-  t.append(el('thead',{},el('tr',{},...['Wall side','Readings (in), comma separated','Probes','Average (in)','Spread (in)','Used (in)','Status','Where probed (optional)'].map(h=>el('th',{text:h})))));
+  t.append(el('thead',{},el('tr',{},...['Wall side','Method','Readings (in), comma separated','Count','Average (in)','Spread (in)','Used (in)','Status','Where measured (optional)'].map(h=>el('th',{text:h})))));
   const tb=el('tbody');
-  SIDES.forEach(([k,l])=>{const n=cell('Probes','calc'),a=cell('Average (in)','calc'),sp=cell('Spread (in)','calc'),u=cell('Used (in)','calc'),chip=el('span',{class:'chip'});
-    const rd=txtIn(S.ins.read,k,'wide');rd.placeholder='e.g. 3.25, 3.5, 3 3/8';rd.setAttribute('inputmode','text');
-    const wh=txtIn(S.ins.where,k,'notes');wh.placeholder='e.g. 2 ft from SW corner; by window';
-    tb.append(el('tr',{},cell('','full wname',document.createTextNode(l)),cell('Readings (in)','full',rd),n,a,sp,u,cell('Status','',chip),cell('Where probed','full',wh)));refs.ins[k]={n,a,sp,u,chip}});
+  SIDES.forEach(([k,l])=>{const n=cell('Count','calc'),a=cell('Average (in)','calc'),sp=cell('Spread (in)','calc'),u=cell('Used (in)','calc'),chip=el('span',{class:'chip'});
+    const board=S.ins.mode[k]==='board';
+    const ms=el('select',{});[['probe','Probe'],['board','Pressed board']].forEach(([v,t])=>ms.append(el('option',{value:v,text:t})));ms.value=S.ins.mode[k];
+    ms.addEventListener('change',()=>{S.ins.mode[k]=ms.value;save();buildIns();refresh()});
+    const rd=txtIn(board?S.ins.board:S.ins.read,k,'wide');rd.placeholder=board?'board face to concrete, e.g. 2.75, 3':'probe depths, e.g. 3.25, 3.5, 3 3/8';rd.setAttribute('inputmode','text');
+    const wh=txtIn(S.ins.where,k,'notes');wh.placeholder=board?'e.g. bottom edge, 3 ft from SW corner':'e.g. 2 ft from SW corner; by window';
+    tb.append(el('tr',{},cell('','full wname',document.createTextNode(l)),cell('Method','',ms),cell('Readings (in)','full',rd),n,a,sp,u,cell('Status','',chip),cell('Where measured','full',wh)));refs.ins[k]={n,a,sp,u,chip}});
   t.append(tb);
 }
 /* ---------- Settings ---------- */
 function buildSettings(){
   const sg=document.getElementById('sgrid');sg.innerHTML='';
-  [['tol','Cross-check tolerance','Mismatch allowed before a re-measure flag'],['planTol','Plan tolerance','Plan image is approximate; flags only gross differences'],['minCeil','Min ceiling height','County: habitable rooms and hallways, 7\'-0"'],['minBeam','Min beam/duct height','County: obstructions no lower than 6\'-4" above floor'],['minStair','Min stair headroom','County: 6\'-8" from tread nosing to ceiling'],['minBath','Min bath/laundry ceiling','County: 6\'-8"']]
+  [['tol','Cross-check tolerance','Features tab: how far a taped distance to A or B may disagree with the X/Y position before Re-measure'],['insTol','Insulation spread tolerance','Insulation tab: largest minus smallest reading on one wall side before it shows Varies'],['planTol','Plan tolerance','Plan image is approximate; flags only gross differences'],['minCeil','Min ceiling height','County: habitable rooms and hallways, 7\'-0"'],['minBeam','Min beam/duct height','County: obstructions no lower than 6\'-4" above floor'],['minStair','Min stair headroom','County: 6\'-8" from tread nosing to ceiling'],['minBath','Min bath/laundry ceiling','County: 6\'-8"']]
    .forEach(([k,l,n])=>{sg.append(el('label',{text:l}),numIn(S.set,k),el('span',{text:n,style:'color:#666'}))});
   const cg=document.getElementById('cgrid');cg.innerHTML='';
   [['ox','Corner A pixel X','Image pixel of the SW interior corner (x)'],['oy','Corner A pixel Y','Image pixel of the SW interior corner (y)'],['ipp','Inches per pixel','Listing dimensions 35\'3" x 24\'4" give about 0.429']]
@@ -385,7 +397,7 @@ function refresh(){
   S.walls.forEach((w,i)=>{const r=refs.wall[i];if(!r)return;const wc=wallConc(w);r.cc.textContent=wc==null?'':fmt(wc,2);if(w.plan!=null&&wc!=null){const d=wc-w.plan;r.d.textContent=fmt(d);setChip(r.chip,Math.abs(d)>S.set.planTol?'Differs from plan':'OK')}else{r.d.textContent='';setChip(r.chip,'')}});
   S.heights.forEach((h,i)=>{const r=refs.hgt[i];if(!r)return;const m=hmin(h.item);r.m.textContent=m==null?'':String(m);setChip(r.chip,(h.h!=null&&m!=null)?(h.h<m?'Too low – check':'OK'):'')});
   SIDES.forEach(([k])=>{const r=refs.ins&&refs.ins[k];if(!r)return;const s=IS[k];r.n.textContent=s.n;r.a.textContent=s.avg==null?'':fmt(s.avg,2);r.sp.textContent=s.spread==null?'':fmt(s.spread,2);r.u.textContent=fmt(s.used,2);
-    setChip(r.chip,s.bad.length?"Can't read: "+s.bad.join(', '):s.src==='none'?'No probes':s.src==='all'?'Estimated':(s.spread!=null&&s.spread>S.set.tol)?'Varies \u2013 add probes':'OK')});
+    setChip(r.chip,s.bad.length?"Can't read: "+s.bad.join(', '):s.src==='none'?'No readings':s.src==='all'?'Estimated':(s.spread!=null&&s.spread>S.set.insTol)?(S.ins.mode[k]==='board'?'Varies \u2013 note uncertainty':'Varies \u2013 use pressed board'):'OK')});
   document.getElementById('ctrlB').textContent=fmt(ctrlBX());
   drawOverlay();
 }
@@ -501,8 +513,8 @@ document.getElementById('btnCsv').onclick=()=>{
   S.features.forEach(f=>{const c=calc(f);const cx=conc(f);rows.push([f.name,f.x,f.y,f.size,fmt(cx[0],2),fmt(cx[1],2),c.st,f.px,f.py,f.ta,f.tb,fmt(c.ea),fmt(c.eb),f.notes])});
   rows.push([]);rows.push(['Wall','Plan est. (in)','Measured (in)','Insulated ends','Concrete (in)','Difference']);
   S.walls.forEach(w=>{const wc=wallConc(w);rows.push([w.name,w.plan,w.meas,w.ends,wc==null?'':fmt(wc,2),w.plan!=null&&wc!=null?fmt(wc-w.plan):''])});
-  rows.push([]);rows.push(['Insulation side','Readings (in)','Probes','Used (in)','Where probed']);
-  SIDES.forEach(([k])=>rows.push([k,parseReadings(S.ins.read[k]).vals.join('; '),IS[k].n,fmt(IS[k].used,2),S.ins.where[k]]));
+  rows.push([]);rows.push(['Insulation side','Method','Readings (in)','Count','Used (in)','Where measured']);
+  SIDES.forEach(([k])=>rows.push([k,S.ins.mode[k]==='board'?'pressed board':'probe',parseReadings(rdOf(k)).vals.join('; '),IS[k].n,fmt(IS[k].used,2),S.ins.where[k]]));
   rows.push([]);rows.push(['Location','Item','Clear height (in)','Min (in)']);
   S.heights.forEach(h=>rows.push([h.loc,h.item,h.h,hmin(h.item)]));
   download('basement-measurements-'+stamp()+'.csv','text/csv',rows.map(r=>r.map(q).join(',')).join('\r\n'));
